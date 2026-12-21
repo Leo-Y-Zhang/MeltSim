@@ -95,6 +95,31 @@ describe('diffuse', () => {
     }
   })
 
+  it('evens out a nearly uniform block of every material inside its melting band', () => {
+    // Inside the band a cell warms by one degree for every L / (Tl - Ts) of
+    // enthalpy. For cheese that is 1500 J/(kg K), less than either specific
+    // heat, so a step sized by those two alone is too long there: differences
+    // of 0.1 degC grew into a permanent 29..78 degC checkerboard, heat running
+    // from cold to hot while the total stayed exact.
+    for (const m of Object.values(MATERIALS)) {
+      const mid = (m.Tsolidus + m.Tliquidus) / 2
+      const spread = 0.05 * (m.Tliquidus - m.Tsolidus)
+      const g = createGrid(12, 12, [m])
+      fillRect(g, m, 0, 0, 12, 12, mid)
+      for (let i = 0; i < g.energy.length; i++) {
+        // deterministic, no pattern the grid could line up with
+        const u = (Math.sin(12.9898 * (i + 1)) * 43758.5453) % 1
+        g.energy[i] = enthalpyFromTemperature(m, mid + spread * u)
+      }
+      const dt = stableDt(m, 0.01)
+      for (let s = 0; s < 300; s++) diffuse(g, 0.01, dt)
+      for (const e of g.energy) {
+        const T = temperatureFromEnthalpy(m, e)
+        expect(Math.abs(T - mid)).toBeLessThanOrEqual(spread)
+      }
+    }
+  })
+
   it('is BITWISE identical to the 0.1.x single-material arithmetic', () => {
     // Verbatim re-implementation of the 0.1.x diffuse (commit 8c536a8):
     // same expressions, same multiplication order, same loop order.
