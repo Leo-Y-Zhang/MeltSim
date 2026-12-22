@@ -11,7 +11,8 @@ come out byte for byte the same.
   inside its melting band, `L / (Tl - Ts)`. For cheese that is 1500 J/(kg K),
   less than either specific heat, so a full-length step was too long there: a
   block within 0.1 °C of 55 °C turned into a lasting checkerboard from 29 to
-  78 °C. Every other preset keeps its old step.
+  78 °C. On the bench it shows at the top speed with the conductivity slider at 2,
+  once the cheese has slumped. Every other preset keeps its old step.
 - **Isotherms**: where the two hot corners of a block are top right and bottom
   left, the contour is now drawn around the right pair of corners. The overlay
   also sat half a cell up and to the left of the image.
