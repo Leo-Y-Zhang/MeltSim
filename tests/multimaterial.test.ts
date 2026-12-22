@@ -106,24 +106,25 @@ describe('stableDt over multiple materials', () => {
   })
 
   it('tightens the bound for the worst harmonic-mean mixed face', () => {
-    // toast against cheese: kFace = 2*0.35*0.08/0.43 ~ 0.130 > toast's own
+    // toast against chocolate: kFace = 2*0.23*0.08/0.31 ~ 0.119 > toast's own
     // 0.08, so the pair bound must be governed by toast at that face k,
     // NOT by the naive min of the two single-material bounds.
-    const kFace = (2 * cheese.k * toast.k) / (cheese.k + toast.k)
+    const chocolate = MATERIALS['chocolate']!
+    const kFace = (2 * chocolate.k * toast.k) / (chocolate.k + toast.k)
     expect(kFace).toBeGreaterThan(toast.k)
     const cToast = Math.min(toast.cSolid, toast.cLiquid)
     const expected = (0.9 * DX * DX * toast.rho * cToast) / (4 * kFace)
-    expect(stableDt([cheese, toast], DX)).toBeCloseTo(expected, 12)
-    expect(stableDt([cheese, toast], DX)).toBeLessThan(
-      Math.min(stableDt(cheese, DX), stableDt(toast, DX)),
+    expect(stableDt([chocolate, toast], DX)).toBeCloseTo(expected, 12)
+    expect(stableDt([chocolate, toast], DX)).toBeLessThan(
+      Math.min(stableDt(chocolate, DX), stableDt(toast, DX)),
     )
   })
 
   it('reduces exactly to the classic single-material bound (legacy call form)', () => {
-    const cMin = Math.min(cheese.cSolid, cheese.cLiquid)
-    const classic = (0.9 * DX * DX * cheese.rho * cMin) / (4 * cheese.k)
-    expect(stableDt(cheese, DX)).toBe(classic)
-    expect(stableDt([cheese], DX)).toBe(classic)
+    const cMin = Math.min(wax.cSolid, wax.cLiquid)
+    const classic = (0.9 * DX * DX * wax.rho * cMin) / (4 * wax.k)
+    expect(stableDt(wax, DX)).toBe(classic)
+    expect(stableDt([wax], DX)).toBe(classic)
   })
 
   it('rejects an empty material list', () => {

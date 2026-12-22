@@ -296,14 +296,15 @@ function contourBlock(
   if (pts.length === 4) {
     // Saddle: use the block-centre average to decide which crossings pair up.
     const centre = (tl + tr + br + bl) / 4
-    // Edges came in order [top(0), right(1), bottom(2), left(3)]. Depending on
-    // whether the centre is above or below the level, connect top-left with
-    // bottom-right or top-right with bottom-left.
+    // Edges came in order [top(0), right(1), bottom(2), left(3)]. The centre
+    // joins the diagonal on its own side of the level, and the contour cuts off
+    // the other two corners: TR and BL when the centre sides with TL, TL and BR
+    // when it does not.
     const p0 = pts[0]!
     const p1 = pts[1]!
     const p2 = pts[2]!
     const p3 = pts[3]!
-    if (centre >= level) {
+    if (centre >= level === tl >= level) {
       out.push({ x0: p0[0], y0: p0[1], x1: p1[0], y1: p1[1] })
       out.push({ x0: p2[0], y0: p2[1], x1: p3[0], y1: p3[1] })
     } else {

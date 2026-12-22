@@ -24,9 +24,16 @@ const SAFETY = 0.9
 /**
  * Largest stable timestep (seconds) for the explicit scheme:
  * SAFETY * dx^2 rho c_min / (4 k_worst) (the classic FTCS bound
- * dt <= dx^2/(4 alpha), taken with the smaller of the two specific heats to
- * be conservative). Pass ALL materials present on the grid (or in the sim
- * config): the bound is the MINIMUM over them.
+ * dt <= dx^2/(4 alpha), taken with the smallest heat capacity a cell can
+ * have). Pass ALL materials present on the grid (or in the sim config): the
+ * bound is the MINIMUM over them.
+ *
+ * c_min is the smallest of cSolid, cLiquid and the melting band's own
+ * L / (Tl - Ts): the latent heat is spread over the band, so that is what it
+ * takes to warm a mushy cell by a degree. It is usually by far the largest of
+ * the three, but for cheese (a wide band, little latent heat) it is the
+ * smallest, and a step sized without it turns that band into a checkerboard
+ * whose hot cells keep drawing heat out of the cold ones.
  *
  * k_worst is the largest face conductivity a cell of that material can see:
  * its own k for same-material faces, or the harmonic mean with any OTHER
@@ -54,7 +61,8 @@ export function stableDt(
   if (list.length === 0) throw new Error('stableDt needs at least one material')
   let dt = Infinity
   for (const mat of list) {
-    const cMin = Math.min(mat.cSolid, mat.cLiquid)
+    const cMushy = mat.latentHeat / (mat.Tliquidus - mat.Tsolidus)
+    const cMin = Math.min(mat.cSolid, mat.cLiquid, cMushy)
     let kWorst = mat.k
     for (const other of list) {
       if (other === mat) continue

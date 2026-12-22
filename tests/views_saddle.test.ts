@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MATERIALS } from '../src/core/materials.ts'
 import { enthalpyFromTemperature } from '../src/core/enthalpy.ts'
 import { createGrid } from '../src/core/grid.ts'
-import { isotherms } from '../src/render/views.ts'
+import { isotherms, type IsoSegment } from '../src/render/views.ts'
 
 const wax = MATERIALS['wax']!
 
@@ -26,6 +26,29 @@ function saddleGrid(tl: number, tr: number, br: number, bl: number): ReturnType<
 }
 
 describe('isotherms saddle resolution (four-crossing block)', () => {
+  it('never separates the block centre from a corner on its own side of the level', () => {
+    // The centre is the mean of the corners, 15. Whichever diagonal is hot, a
+    // straight line from the centre to a corner must cross the drawn contour
+    // exactly when the level lies between their two temperatures.
+    const side = (s: IsoSegment, x: number, y: number): number =>
+      Math.sign((s.x1 - s.x0) * (y - s.y0) - (s.y1 - s.y0) * (x - s.x0))
+    const cases: [number, number, number, number][] = [
+      [20, 10, 20, 10],
+      [10, 20, 10, 20],
+    ]
+    for (const corners of cases) {
+      for (const level of [13, 17]) {
+        const segs = isotherms(saddleGrid(...corners), [level])
+        expect(segs).toHaveLength(2)
+        const at = [[0, 0], [1, 0], [1, 1], [0, 1]] as const
+        corners.forEach((T, c) => {
+          const cut = segs.some((s) => side(s, 0.5, 0.5) !== side(s, at[c]![0], at[c]![1]))
+          expect({ corners, level, T, cut }).toEqual({ corners, level, T, cut: T >= level !== 15 >= level })
+        })
+      }
+    }
+  })
+
   it('centre >= level pairs top-right and bottom-left (isolating the low corners)', () => {
     // TL=BR=100, TR=BL=10 -> block-centre average 55 >= 50
     const segs = isotherms(saddleGrid(100, 10, 100, 10), [50])
@@ -39,8 +62,8 @@ describe('isotherms saddle resolution (four-crossing block)', () => {
   })
 
   it('centre < level pairs the other diagonal (top-left and right-bottom)', () => {
-    // TL=BR=0, TR=BL=90 -> block-centre average 45 < 50
-    const segs = isotherms(saddleGrid(0, 90, 0, 90), [50])
+    // TL=BR=90, TR=BL=0 -> block-centre average 45 < 50
+    const segs = isotherms(saddleGrid(90, 0, 90, 0), [50])
     expect(segs).toHaveLength(2)
     // segment 0: top edge (y=0) to left edge (x=0)
     expect(segs[0]!.y0).toBe(0)
