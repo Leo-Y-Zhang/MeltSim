@@ -32,10 +32,11 @@ describe('isotherms saddle resolution (four-crossing block)', () => {
     // exactly when the level lies between their two temperatures.
     const side = (s: IsoSegment, x: number, y: number): number =>
       Math.sign((s.x1 - s.x0) * (y - s.y0) - (s.y1 - s.y0) * (x - s.x0))
-    for (const corners of [
+    const cases: [number, number, number, number][] = [
       [20, 10, 20, 10],
       [10, 20, 10, 20],
-    ] as const) {
+    ]
+    for (const corners of cases) {
       for (const level of [13, 17]) {
         const segs = isotherms(saddleGrid(...corners), [level])
         expect(segs).toHaveLength(2)
