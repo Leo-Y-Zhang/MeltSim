@@ -61,8 +61,8 @@ describe('isotherms saddle resolution (four-crossing block)', () => {
   })
 
   it('centre < level pairs the other diagonal (top-left and right-bottom)', () => {
-    // TL=BR=0, TR=BL=90 -> block-centre average 45 < 50
-    const segs = isotherms(saddleGrid(0, 90, 0, 90), [50])
+    // TL=BR=90, TR=BL=0 -> block-centre average 45 < 50
+    const segs = isotherms(saddleGrid(90, 0, 90, 0), [50])
     expect(segs).toHaveLength(2)
     // segment 0: top edge (y=0) to left edge (x=0)
     expect(segs[0]!.y0).toBe(0)

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+No exported scene changes: all nine files that `npm run export:frames` writes
+come out byte for byte the same.
+
+### Fixed
+
+- **Stability bound**: `stableDt` now also counts the heat capacity a cell has
+  inside its melting band, `L / (Tl - Ts)`. For cheese that is 1500 J/(kg K),
+  less than either specific heat, so a full-length step was too long there: a
+  block within 0.1 °C of 55 °C turned into a lasting checkerboard from 29 to
+  78 °C. Every other preset keeps its old step.
+- **Isotherms**: where the two hot corners of a block are top right and bottom
+  left, the contour is now drawn around the right pair of corners. The overlay
+  also sat half a cell up and to the left of the image.
+- **Scenarios**: loading one resets the tuned constants, which a scenario does
+  not carry.
+
 ## 1.0.2 — 2026-10-23
 
 Layout only. No change to the physics or to any exported scene.

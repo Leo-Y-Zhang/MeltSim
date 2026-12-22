@@ -174,8 +174,9 @@ function drawIsotherms(): void {
     stageCtx.lineWidth = 1.4
     stageCtx.beginPath()
     for (const s of segs) {
-      stageCtx.moveTo(s.x0 * sx, s.y0 * sy)
-      stageCtx.lineTo(s.x1 * sx, s.y1 * sy)
+      // Contours are in cell-centre coordinates; cell x is drawn from x to x + 1.
+      stageCtx.moveTo((s.x0 + 0.5) * sx, (s.y0 + 0.5) * sy)
+      stageCtx.lineTo((s.x1 + 0.5) * sx, (s.y1 + 0.5) * sy)
     }
     stageCtx.stroke()
   }
@@ -439,7 +440,7 @@ wireTune('in-visc', 'out-visc', (v) => (state.viscFactor = v))
 const chkIso = $<HTMLInputElement>('chk-iso')
 chkIso.addEventListener('change', () => (state.isotherms = chkIso.checked))
 
-$('btn-tune-reset').addEventListener('click', () => {
+function resetTuning(): void {
   state.kFactor = 1
   state.latentFactor = 1
   state.viscFactor = 1
@@ -451,6 +452,9 @@ $('btn-tune-reset').addEventListener('click', () => {
     $<HTMLInputElement>(id).value = '1'
     $(out).textContent = '1.0'
   }
+}
+$('btn-tune-reset').addEventListener('click', () => {
+  resetTuning()
   rebuildSim()
 })
 
@@ -615,6 +619,8 @@ function applyScenario(s: Scenario): void {
     state.pourRate = Math.round(s.source.massRate * 100)
   }
   if (s.mould) state.mouldTempC = s.mould.Twall
+  // A scenario carries no tuned constants, so it must not inherit the bench's.
+  resetTuning()
   syncControlsToState()
   updateSceneUi()
   updateLegend()
