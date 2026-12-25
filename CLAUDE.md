@@ -15,7 +15,7 @@ ledger. Explicitly framed as an *educational* model, not a CFD solver.
 - `src/render/` — bench views/renderer; `src/charts/` — instrument charts;
   `src/gif/`, `src/png/` — dependency-free encoders (used by both the app and
   the README's own animations); `src/scenario/`, `src/ui/`.
-- `tests/` — flat, one file per concern (20 files, 229 tests), e.g.
+- `tests/` — flat, one file per concern (20 files, 232 tests), e.g.
   `stefan.test.ts` / `stefan_two_phase.test.ts` (analytic Stefan-problem
   benchmarks), `energy_budget.test.ts` (energy change vs independently
   integrated boundary fluxes), `enthalpy.test.ts`, `boiling.test.ts`, `multimaterial.test.ts`.
@@ -39,7 +39,7 @@ npm run typecheck   # tsc --noEmit
 ## Test
 
 ```
-npm test            # vitest run — 20 files, 229 tests, ~2.4s
+npm test            # vitest run — 20 files, 232 tests, ~7s
 ```
 Fastest useful subset — one focused, fast file:
 ```
@@ -48,7 +48,7 @@ npx vitest run tests/stefan.test.ts
 
 ## Verification gate (source of truth)
 
-The full `npm test` run (229 tests) is the gate and is cheap enough (~2.4s)
+The full `npm test` run (232 tests) is the gate and is cheap enough (~7s)
 to run in full rather than sampling — there's little reason to use a subset
 except for a quick sanity check while iterating. Within it,
 `tests/stefan.test.ts` / `tests/stefan_two_phase.test.ts` are the

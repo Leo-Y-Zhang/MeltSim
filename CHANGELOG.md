@@ -2,11 +2,21 @@
 
 ## Unreleased
 
-No exported scene changes: all nine files that `npm run export:frames` writes
-come out byte for byte the same.
+Of the nine files that `npm run export:frames` writes, five change a little,
+because of the first point below: both cheese pictures, the cheese animation,
+the solder and the boiling water. The other four stay byte for byte the same.
 
 ### Fixed
 
+- **Flow**: the melt moves once for every 2 simulated seconds. It used to move
+  at least once per picture, so a slow speed or a fast screen made a puddle
+  spread further in the same simulated time: wax on a hotplate for one hour
+  covered 48 floor cells in steps of 1/60 s and 30 in steps of 2 s. Now it is
+  30 in both. On the bench at the usual speed (126 times) the melt creeps and
+  falls about half as fast as before; the heat is not touched.
+- **Molten reading**: it counts the chosen material alone. The toast and the
+  mould used to count as well, so cheese on toast that was all liquid read
+  47.8 %. It now reads 100 %.
 - **Stability bound**: `stableDt` now also counts the heat capacity a cell has
   inside its melting band, `L / (Tl - Ts)`. For cheese that is 1500 J/(kg K),
   less than either specific heat, so a full-length step was too long there: a

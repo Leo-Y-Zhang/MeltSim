@@ -52,6 +52,30 @@ describe('Sim', () => {
     expect(Array.from(a.grid.mass)).toEqual(Array.from(b.grid.mass))
   })
 
+  it('moves after a reset as it did the first time', () => {
+    const sim = waxSim({ initialT: wax.Tliquidus + 30 })
+    const run = (): number[] => {
+      for (let i = 0; i < 20; i++) sim.step(5)
+      return Array.from(sim.grid.mass)
+    }
+    const first = run()
+    sim.reset()
+    expect(run()).toEqual(first)
+  })
+
+  it('spreads the melt equally far in the same hour, however it is cut into steps', () => {
+    const floorCovered = (dt: number): number => {
+      const sim = waxSim({ heater: { x0: 6, x1: 18, side: 'bottom', power: 4_000, on: true } })
+      for (let i = 0; i < Math.round(3600 / dt); i++) sim.step(dt)
+      const { mass, width, height } = sim.grid
+      return Array.from(mass.slice((height - 1) * width)).filter((m) => m > 0.05).length
+    }
+    const cells = [1 / 60, 0.5, 2].map(floorCovered)
+    expect(Math.min(...cells)).toBeGreaterThan(12) // the block began on 12 cells: it did spread
+    expect(Math.min(...cells)).toBeLessThan(24) // and the wall did not stop it
+    expect(Math.max(...cells) - Math.min(...cells), String(cells)).toBeLessThanOrEqual(1)
+  }, 30_000)
+
   it('conserves mass through heating, melting and flowing', () => {
     const sim = waxSim({ heater: { x0: 8, x1: 16, side: 'top', power: 40_000, on: true } })
     const m0 = totalMass(sim.grid)
@@ -203,6 +227,11 @@ describe('Sim toast preset (two-material scene)', () => {
     expect(cellMaterial(sim.grid, iBlock)).toBe(cheese)
     // nothing above the block region leaks in from the sides
     expect(sim.grid.mass[0]).toBe(0)
+  })
+
+  it('reads 100 % molten when all the cheese is liquid, whatever it lies on', () => {
+    expect(toastSim({ initialT: cheese.Tliquidus + 30 }).stats().meltedFraction).toBe(1)
+    expect(toastSim().stats().meltedFraction).toBe(0)
   })
 
   it('conserves joules and per-material mass with heater off and no ambient exchange', () => {
