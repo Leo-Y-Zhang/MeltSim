@@ -104,6 +104,7 @@ export interface SimConfig {
 
 export interface SimStats {
   totalMass: number
+  /** Liquid share of the chosen material alone; toast and mould do not count. */
   meltedFraction: number
   minT: number
   maxT: number
@@ -112,6 +113,7 @@ export interface SimStats {
 
 /** Seconds of simulated time per flow-automaton step. */
 const FLOW_PERIOD = 2
+/** Most flow steps in one call, so that a very long step cannot freeze the page. */
 const MAX_FLOW_STEPS = 60
 
 export class Sim {
@@ -133,7 +135,8 @@ export class Sim {
   ventedJoules = 0
   pouredJoules = 0
   wallJoules = 0
-  private flowParity = 0
+  /** Flow steps that the simulated time has called for since the last reset. */
+  private flowSteps = 0
   private readonly scratch: Float64Array
   /** 1 for cells clamped to the mould wall temperature each step. */
   private readonly wallMask: Uint8Array
@@ -162,7 +165,7 @@ export class Sim {
     this.grid.matIndex.fill(0)
     this.wallMask.fill(0)
     this.simTime = 0
-    this.flowParity = 0
+    this.flowSteps = 0
     this.heaterJoules = 0
     this.ambientJoules = 0
     this.ventedJoules = 0
@@ -257,11 +260,14 @@ export class Sim {
       this.applyBoiling(dx)
       this.applyMouldWalls(dx)
     }
-    const nFlow = Math.min(MAX_FLOW_STEPS, Math.max(1, Math.ceil(simDt / FLOW_PERIOD)))
-    for (let s = 0; s < nFlow; s++) {
-      flowStep(this.grid, this.cfg.flowRate, this.flowParity++)
-    }
     this.simTime += simDt
+    // The melt moves once per FLOW_PERIOD of simulated time, never per call: a
+    // step too short for a move leaves its time to the next one.
+    const due = Math.floor(this.simTime / FLOW_PERIOD)
+    for (let s = Math.max(this.flowSteps, due - MAX_FLOW_STEPS); s < due; s++) {
+      flowStep(this.grid, this.cfg.flowRate, s)
+    }
+    this.flowSteps = due
   }
 
   /** Inject heater flux into the first material cell of each heated column. */
@@ -387,6 +393,7 @@ export class Sim {
 
   stats(): SimStats {
     let totalMass = 0
+    let chosen = 0
     let melted = 0
     let minT = Infinity
     let maxT = -Infinity
@@ -397,7 +404,10 @@ export class Sim {
       const h = specificEnthalpy(this.grid, i)
       const T = temperatureFromEnthalpy(mat, h)
       totalMass += m
-      melted += m * liquidFraction(mat, h)
+      if (mat === this.cfg.material) {
+        chosen += m
+        melted += m * liquidFraction(mat, h)
+      }
       if (T < minT) minT = T
       if (T > maxT) maxT = T
     }
@@ -407,7 +417,7 @@ export class Sim {
     }
     return {
       totalMass,
-      meltedFraction: totalMass > 0 ? melted / totalMass : 0,
+      meltedFraction: chosen > 0 ? melted / chosen : 0,
       minT,
       maxT,
       simTime: this.simTime,

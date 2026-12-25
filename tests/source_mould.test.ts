@@ -108,6 +108,7 @@ describe('cold mould (solidification)', () => {
     const sim = mouldSim({ source: undefined })
     const { width, height } = sim.cfg
     expect(sim.mouldMat).toBe(steel)
+    expect(sim.stats().meltedFraction).toBe(0) // nothing poured yet
     // floor row is all steel and full
     for (let x = 0; x < width; x++) {
       const i = (height - 1) * width + x
@@ -151,6 +152,7 @@ describe('cold mould (solidification)', () => {
     for (let i = 0; i < 120; i++) sim.step(2) // pour molten wax in
     const afterPour = waxPhase(sim)
     expect(afterPour.mass).toBeGreaterThan(2)
+    expect(sim.stats().meltedFraction).toBeCloseTo(afterPour.molten / afterPour.mass, 9) // the mould does not count
     sim.cfg.source!.on = false // stop pouring, let it set
     for (let i = 0; i < 500; i++) sim.step(5)
     const end = waxPhase(sim)

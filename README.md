@@ -57,7 +57,7 @@ artwork.
 ### New in 1.0 — solidify, boil, and see the fields
 
 Pour molten solder into a cold steel mould: it fills, then sets from the walls
-inward (molten fraction 17% → 0% as it freezes):
+inward (75% of the solder is still liquid in the second frame, 0% in the last):
 
 ![solder casting frames](docs/media/solder-cast.png)
 
@@ -107,7 +107,7 @@ energy:
   snapshot.
 - Headless frame exporter with dependency-free **PNG and animated-GIF
   (GIF89a/LZW) encoders**.
-- **229 unit tests** on everything that computes (conservation laws, boiling
+- **232 unit tests** on everything that computes (conservation laws, boiling
   and freezing, phase mapping, stability, automaton, multi-material rules,
   renderer field views, isotherms, charts, scenario round-trips), including
   **one- and two-phase Stefan-problem benchmarks**.
@@ -117,7 +117,7 @@ energy:
 ```bash
 npm install
 npm run dev        # interactive bench at http://localhost:5173
-npm test           # 229 vitest tests
+npm test           # 232 vitest tests
 npm run lint       # ESLint (typescript-eslint)
 npm run typecheck  # strict TypeScript
 npm run export:frames  # regenerate docs/media/*.png + *.gif headlessly (Node >= 23.6)
@@ -208,7 +208,8 @@ unsupported mass (solids fall as rubble); cells blocked from falling creep
 sideways toward lower fill at a rate set by liquid fraction (30 % percolation
 threshold) and an Arrhenius-style viscosity `μ(T) = μ₀ e^(−β(T−Tl))`. Every
 transfer moves the matching enthalpy with the mass, so melt carries its heat
-as it flows.
+as it flows. The automaton moves once for every 2 simulated seconds, whatever
+the speed slider and the frame rate.
 
 **Two materials.** Each cell carries a material index and stays strictly
 single-material. Conduction across a mixed face uses the **harmonic mean**
@@ -281,7 +282,7 @@ src/png/        dependency-free PNG encoder (DEFLATE is injected)
 src/gif/        dependency-free animated GIF89a encoder (own LZW + palette)
 src/ui/         thin untested DOM wiring for the bench
 scripts/        headless demo exporter (node scripts/export-frames.ts)
-tests/          229 vitest tests over everything except src/ui
+tests/          232 vitest tests over everything except src/ui
 ```
 
 Design rule: everything that computes is pure and tested; the browser layer
