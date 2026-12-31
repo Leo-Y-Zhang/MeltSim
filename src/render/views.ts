@@ -31,17 +31,18 @@ const DEFAULT_T_MIN = -20
 const DEFAULT_T_MAX = 350
 
 /**
- * A perceptual cool-to-warm ramp: blue -> cyan -> yellow -> red. Not a true
+ * A cool-to-warm ramp: blue -> slate -> butter -> orange -> deep red. Not a true
  * uniform colour space (that would need a lookup table we deliberately avoid to
- * stay dependency-free), but the four evenly spaced anchors read intuitively as
+ * stay dependency-free), but the evenly spaced anchors read intuitively as
  * cold -> hot and keep hue monotically increasing, which is what the views and
  * tests rely on.
  */
-const TEMP_RAMP: readonly (readonly [number, number, number])[] = [
-  [26, 45, 168], // deep blue (cold)
-  [40, 200, 220], // cyan
-  [245, 220, 40], // yellow
-  [200, 30, 30], // red (hot)
+export const TEMP_RAMP: readonly (readonly [number, number, number])[] = [
+  [34, 62, 128], // ink blue (cold)
+  [126, 160, 188], // slate
+  [250, 214, 130], // butter
+  [232, 118, 44], // orange
+  [142, 22, 22], // deep red (hot)
 ]
 
 function lerp(a: number, b: number, t: number): number {
@@ -165,16 +166,7 @@ export function renderField(
       // three field views share one legible cold->hot colour language.
       color = sampleRamp(TEMP_RAMP, energyIntensity(g, i))
     }
-    // Fade toward the background for partly filled cells, mirroring the fill
-    // blend renderToRGBA applies, so thin melt films do not read as solid.
-    const fill = Math.min(1, mass)
-    writePixel(
-      buf,
-      i,
-      lerp(BG_COLOR[0], color[0], fill),
-      lerp(BG_COLOR[1], color[1], fill),
-      lerp(BG_COLOR[2], color[2], fill),
-    )
+    writePixel(buf, i, color[0], color[1], color[2])
   }
   return buf
 }

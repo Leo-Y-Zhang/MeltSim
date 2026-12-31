@@ -1,141 +1,94 @@
-# MeltSim - interactive 2D thermodynamics sandbox
+# MeltSim: where the heat goes when things melt
 
-**Try it:** [leo-y-zhang.github.io/MeltSim](https://leo-y-zhang.github.io/MeltSim/)
+**Open it:** [leo-y-zhang.github.io/MeltSim](https://leo-y-zhang.github.io/MeltSim/)
 
 [![CI](https://github.com/Leo-Y-Zhang/MeltSim/actions/workflows/ci.yml/badge.svg)](https://github.com/Leo-Y-Zhang/MeltSim/actions/workflows/ci.yml)
 
-Melt, **freeze** and **boil** materials in the browser — heat ice, chocolate,
-cheese, wax, gallium or solder across their latent-heat plateau and watch them
-slump into puddles; pour hot solder into a cold mould and watch it set from the
-walls inward; boil water away under a hotplate. It is all driven by a
-unit-tested, dependency-free enthalpy-method core. The non-obvious part: there
-is no special-cased "melting logic" or "freezing logic". Each cell stores
-specific enthalpy rather than temperature, so the latent-heat plateau (energy
-pouring in while temperature barely moves), the phase boundary and its motion in
-*both* directions fall out of one conservation law — and the same pure core
-renders the interactive bench, the instrument charts and the README's
-animations.
+![Cheese on toast, twenty minutes under a grill](docs/media/cheese-on-toast.gif)
 
-![cheese melting on toast, animated](docs/media/cheese-on-toast.gif)
+Put ice on a hotplate and its temperature stops at 0 °C, although heat keeps
+going in. MeltSim shows where that heat goes. It is a two-dimensional
+simulation of melting, freezing and boiling that runs in the browser, on a
+bench 12 cm wide with cells of 1 mm.
 
-*Cheese on toast under a grill (3 simulated hours): the cheese crosses its
-latent-heat plateau and slumps over a substrate that never melts. Rendered
-headlessly by the simulator itself and encoded by the project's own
-dependency-free GIF89a encoder.*
+No line of code says "now it melts". A cell stores its **heat**, not its
+temperature, and reads the temperature off the heating curve of its material.
+Melting, freezing and boiling, with the long pause in between, follow from that
+one curve. The page draws the curve beside the bench, with one dot for every
+cell, so you can watch the dots queue on the flat step.
 
-> **Honest framing:** MeltSim is an *educational* model. The thermal side uses
-> a standard fixed-grid technique (the enthalpy method) with real,
-> literature-informed material constants; the *flow* side is a deliberately
-> simple mass-conserving automaton, not a Navier–Stokes solver. It teaches the
-> qualitative physics of melting; it makes no quantitative accuracy claims.
+The heat side is checked against exact answers: a column that melts from one
+side stays within 1.5 % of Stefan's formula, one that freezes within 2 %, and
+the joules in and out agree with the joules found in the cells to rounding
+error, live on the page. The heater gives the material what it is set to give,
+and the air takes what Newton's law says, also while the melt runs and most
+surface cells are only part full. The flow of the melt is a simple rule, not fluid
+dynamics, and claims nothing about real speed.
 
-![MeltSim bench UI](docs/media/bench-ui.png)
+## How to read the picture
 
-## Demos
+It is a section drawing. **Hatched is solid, plain is melted**, the red line is
+the melt front, and the height of a column is the mass in it. The red bar is the
+heater: drag it, or focus it and use the arrow keys.
 
-Ice mound in a warm room (12 hours, ambient only — meltwater pools and the mound settles):
+| | |
+|---|---|
+| Ice on a hotplate, 0 to 6 min. The water at the plate reaches 100 °C and leaves as steam | ![ice](docs/media/ice.png) |
+| Cheese on toast, 0 to 20 min. The toast never melts | ![toast](docs/media/toast.png) |
+| Gallium, 0 to 7 min. The far side is within a degree of melting before a fifth has melted | ![gallium](docs/media/gallium.png) |
+| Solder poured at 300 °C into cold steel, 6 to 60 s. It sets from the steel inwards | ![solder](docs/media/solder.png) |
+| Butter, 0 to 30 min. The top stays cold while the bottom is hot | ![butter](docs/media/butter.png) |
 
-![ice melting frames](docs/media/ice-room.png)
+Every one of these sentences is a test: `tests/experiments.test.ts` runs the
+experiment and fails if it does not do what the page says.
 
-Cheese block on a hotplate (4 hours — melt forms at the base and the block sinks into its own puddle):
+The same moment as material and as temperature:
 
-![cheese melting frames](docs/media/cheese-hotplate.png)
+![Cheese on toast as material and as temperature](docs/media/views.png)
 
-Chocolate mound on a gentle hotplate (4 hours — collapses into spreading goo):
+All pictures are drawn by `npm run export:frames` with the code that the page
+runs.
 
-![chocolate melting frames](docs/media/chocolate-mound.png)
+## What is in it
 
-Cheese on toast (3 hours under a top grill — the cheese melts and flows over
-the toast; the toast warms up but never melts or moves):
-
-![cheese on toast frames](docs/media/cheese-on-toast.png)
-
-These strips are generated headlessly by `npm run export:frames` using exactly
-the same physics and renderer the interactive bench runs — no hand-tuned
-artwork.
-
-### New in 1.0 — solidify, boil, and see the fields
-
-Pour molten solder into a cold steel mould: it fills, then sets from the walls
-inward (75% of the solder is still liquid in the second frame, 0% in the last):
-
-![solder casting frames](docs/media/solder-cast.png)
-
-Boil a hot water block under a hotplate — it plateaus at 100 °C and loses mass
-to vapour:
-
-![water boiling frames](docs/media/water-boil.png)
-
-Gallium slumping on a warm plate, far below the melting point of an ordinary
-metal:
-
-![gallium melting frames](docs/media/gallium-melt.png)
-
-The *same* frame in the four field views — material, temperature, phase and
-energy:
-
-![the four field views](docs/media/field-views.png)
-
-## Features
-
-- **Bidirectional phase change** — melting *and* freezing fall out of one
-  enthalpy conservation law; no special-cased "melting" or "freezing" logic.
-- **Seven materials** with distinct thermal + rheological personalities: watery
-  ice, gooey chocolate, stiff cheese, runny wax, body-temperature **gallium**,
-  **butter** and castable **solder** — plus **toast** and **steel** substrates
-  that conduct heat but never melt in-sim.
-- **Solidification / casting**: a pour **source** injects hot material over
-  time; a cold **mould** (a Dirichlet reservoir of rigid walls) freezes it from
-  the walls inward.
-- **Boiling** with mass loss — liquids plateau at their boiling point and shed
-  mass as vapour; the vented energy is tracked so the budget still closes.
-- **Energy ledger**: every joule in (heater, ambient, pour, wall) and out
-  (vapour) is accounted, and conservation is asserted to float precision.
-- **Field views**: material / temperature / phase / energy false-colour, plus
-  **isotherm** contour overlays.
-- **Live instruments**: temperature-vs-time and molten-%-vs-time charts and an
-  energy-budget HUD, all fed from the same core.
-- **Two-material scenes**: heat crosses material boundaries (harmonic-mean
-  conduction) and melt flows over substrates without mixing.
-- **Interactive bench**: aim a heater by dragging, switch scenes
-  (block / slab / mound / toast / cast), tune power, span, ambient and time
-  acceleration, and **tune material constants** live (conductivity, latent
-  heat, viscosity).
-- **Scenarios**: save / load / copy-link the bench setup (scene, material,
-  heater, ambient, speed, pour and mould; not the view or the tuned constants)
-  through a tolerant URL + JSON round-trip, plus a probe readout and PNG
-  snapshot.
-- Headless frame exporter with dependency-free **PNG and animated-GIF
-  (GIF89a/LZW) encoders**.
-- **232 unit tests** on everything that computes (conservation laws, boiling
-  and freezing, phase mapping, stability, automaton, multi-material rules,
-  renderer field views, isotherms, charts, scenario round-trips), including
-  **one- and two-phase Stefan-problem benchmarks**.
+- **Five experiments** to start with, and seven materials, five shapes, heater,
+  room and mould to change. Conductivity, melting heat and thickness of the
+  melt can be bent to see what each one does.
+- **Two materials at once**: heat crosses from cheese to toast, or from solder
+  to steel, and no joule is lost on the way.
+- **An account of every joule**: heater, air, poured, mould and steam against
+  the heat found in the cells, and beside it what the heater sent past the
+  material.
+- **Save, load and share** an experiment as a file or a link, bent material
+  included.
+- PNG and animated GIF encoders written for this project, no dependency at run
+  time, and no request to any server after the page has loaded.
 
 ## Run it
 
 ```bash
 npm install
 npm run dev        # interactive bench at http://localhost:5173
-npm test           # 232 vitest tests
+npm test           # the whole test suite (vitest)
 npm run lint       # ESLint (typescript-eslint)
 npm run typecheck  # strict TypeScript
 npm run export:frames  # regenerate docs/media/*.png + *.gif headlessly (Node >= 23.6)
 ```
 
-Keyboard: `space` run/pause · `R` reset · `1–7` switch material · `V` cycle
-field view.
+Keyboard: `space` run or pause, `R` start again, `V` colour by material or
+temperature, `1` to `5` experiments, arrow keys on the heater.
 
-URL parameters (e.g. `/?material=cheese&scene=block&side=bottom&warp=10800&autorun`):
+URL parameters (e.g. `/?material=cheese&scene=block&side=bottom&warp=600&autorun`):
 
 | param | values | effect |
 |---|---|---|
 | `material` | `ice` `chocolate` `cheese` `wax` `gallium` `butter` `solder` | select material (in two-material scenes: the material on top / poured) |
-| `scene` | `block` `slab` `mound` `toast` `mould` | initial shape (`mould` = casting) |
+| `scene` | `block` `slab` `mound` `toast` `mould` | initial shape (`mould` = casting: pours the chosen material) |
 | `side` | `top` `bottom` `off` | heater placement |
 | `power` | `2`–`60` | heater flux, kW/m² |
-| `warp` | seconds | pre-advance the simulation |
-| `autorun` | — | start running |
+| `k` `latent` `visc` | `0.25`–`4`, `1`–`4`, `0.1`–`10` | bend the material: factors on conductivity, melting heat, thickness of the melt |
+| `warp` | seconds | wind the simulation forward first (in pieces, so the page never freezes; Pause holds it) |
+| `autorun` | — | start running, unless the visitor's system asks for less motion |
 
 ## The physics (and its simplifications)
 
@@ -149,9 +102,15 @@ liquid  (T >= Tl):        h = L + c_l (T - Tl)
 ```
 
 The liquid fraction `phi = h / L` inside the mushy zone gives the latent-heat
-plateau for free: energy pours in while temperature barely moves. Sensible
-heat inside the mushy zone is folded into the plateau (a documented
-simplification).
+plateau for free: energy pours in while temperature barely moves. `L` is all
+the heat the band takes, so for a wide band it includes the warming: cheese has
+90 kJ/kg, about 30 to soften the fat and 59 to warm it by 20 °C. A test holds
+every material to that.
+
+**Scale.** The page uses cells of 1 mm. A grill of 7 kW/m² on cheese means a
+gradient of 20 °C per millimetre; cells of 1 cm, as in version 1, would need
+200 °C across a single cell. The 7 is a real grill's number: infrared cooking of
+meat is studied at 3.7 to 8.5 kW/m² ([Kor and Icier 2016](https://doi.org/10.1016/j.infrared.2016.11.002)).
 
 **Conduction.** Explicit finite-volume FTCS: each face exchanges
 `q = k Δt (T_j − T_i) / (ρ Δx²)`, scaled by face contact (partial cells conduct
@@ -159,15 +118,21 @@ less, empty faces not at all). Pairwise antisymmetric exchange makes energy
 conservation exact to floating point — asserted by tests. The solver
 sub-steps at the classic stability bound `Δt ≤ ρ c Δx² / 4k` with a 0.9 safety
 factor. `c` is the smallest heat capacity a cell can have: solid, liquid, or
-`L / (Tl − Ts)` inside the melting band, which is the smallest of the three for
-cheese. `k` is the largest face conductance a cell can see: its own
+`L / (Tl − Ts)` inside the melting band. `k` is the largest face conductance a cell can see: its own
 conductivity, a mixed-face harmonic mean, or `h_amb Δx` for a face exposed to
 ambient (which governs once the cell Biot number `h_amb Δx / k` exceeds 1).
 
-**Heater & ambient.** The heater injects a flux into the first material cell
-of each heated column (so it follows the surface as material slumps), hard-
-capped at 350 °C. Exposed faces exchange with ambient via a convective
-coefficient.
+**Heater & ambient.** Every heated column gets flux × width × time, wherever its
+surface has moved to. A cell filled to `m` takes the share `m` of what reaches
+it and the cell behind it gets the rest, down to the first full cell; a film
+thinner than one cell takes it all. The surface exchanges heat with the air by
+the same shares, with a convective coefficient of 12 W/(m² K), and both are
+solved together at the temperature the cell ends with, so a thin film settles
+where heat in equals heat out. No cell goes past 350 °C. What a cell at that
+limit refuses, and what the heater sends where no material lies, is booked and
+shown beside the account. Up to 1.0.2 both flows were scaled by the fill of the
+surface cell; on the bench of today that would give the cheese 43 % of the
+grill's heat in twenty minutes.
 
 **Boiling.** The enthalpy method has no upper bound on liquid enthalpy, so a
 second transition caps it. For materials with a boiling point, any specific
@@ -208,8 +173,10 @@ unsupported mass (solids fall as rubble); cells blocked from falling creep
 sideways toward lower fill at a rate set by liquid fraction (30 % percolation
 threshold) and an Arrhenius-style viscosity `μ(T) = μ₀ e^(−β(T−Tl))`. Every
 transfer moves the matching enthalpy with the mass, so melt carries its heat
-as it flows. The automaton moves once for every 2 simulated seconds, whatever
-the speed slider and the frame rate.
+as it flows. The automaton moves once for every 0.1 simulated seconds on the
+page (every 2 s with cells of 1 cm), whatever the speed slider and the frame
+rate. A device too slow for the chosen speed gets a slower clock, and the page
+says so.
 
 **Two materials.** Each cell carries a material index and stays strictly
 single-material. Conduction across a mixed face uses the **harmonic mean**
@@ -236,7 +203,8 @@ expansion/contraction, so ice ≈ water density here); single conductivity per
 material; the mushy zone of ice is an artificial ±0.5 °C band (pure substances
 melt at a point, which a fixed grid cannot represent); "melting cheese" is
 really fat softening — its latent heat is an *effective* value; no surface
-tension, no browning; boiling is modelled as a pure enthalpy cap with mass
+tension, no browning, no water drying out of the food, so a cheese surface gets
+hotter than it would in a kitchen; the air takes heat by convection only; boiling is modelled as a pure enthalpy cap with mass
 loss, not bubble or nucleation dynamics.
 
 **Validation.** The conduction + phase-change core is benchmarked against
@@ -274,33 +242,33 @@ src/core/       pure, DOM-free, unit-tested physics
   flow.ts       gravity + lateral-creep automaton (same-material rule)
   sim.ts        orchestrator: heater, ambient, pour source, mould walls,
                 boiling, sub-stepping, the energy ledger and stats
-src/render/     pure rasterisers: renderer.ts (material colour) +
-                views.ts (temperature/phase/energy fields + isotherms)
-src/charts/     pure time-series + SVG polyline + energy-budget geometry
-src/scenario/   scenario descriptor <-> URL/JSON + SimConfig assembly
+src/render/     pure rasterisers: section.ts (the section drawing) on top of
+                renderer.ts and views.ts (colour of a cell)
+src/charts/     heating curve, melted-over-time line, energy flows
+src/scenario/   the five experiments; scenario <-> URL/JSON + SimConfig
 src/png/        dependency-free PNG encoder (DEFLATE is injected)
 src/gif/        dependency-free animated GIF89a encoder (own LZW + palette)
-src/ui/         thin untested DOM wiring for the bench
-scripts/        headless demo exporter (node scripts/export-frames.ts)
-tests/          232 vitest tests over everything except src/ui
+src/ui/         page, styles, typeface and the wiring between them
+scripts/        headless exporter of the pictures (node scripts/export-frames.ts)
+tests/          vitest tests over everything except the wiring of the page
 ```
 
 Design rule: everything that computes is pure and tested; the browser layer
 only wires sliders to a `Sim` and blits pixels. The README screenshots are
-rendered by the same `renderToRGBA` the app uses.
+rendered by the same `renderSection` the app uses.
 
 ## Safety & privacy
 
 Runs entirely in your browser, whether from the
 [live build](https://leo-y-zhang.github.io/MeltSim/) (static files on GitHub
 Pages) or the local Vite dev server. No network calls after the page loads, no
-analytics, no external assets — the UI uses system fonts. Runtime dependencies: **zero**
+analytics, no external assets; the typeface comes with the page. Runtime dependencies: **zero**
 (TypeScript/Vite/Vitest are dev-only).
 
 ## Roadmap
 
-- WebGL renderer for larger grids (the pure CPU field renderer stays the
-  tested reference).
+- Flow by lubrication theory instead of a rule, checked against Huppert's
+  solution for a spreading puddle.
 - Buoyant convection within the melt.
 - Pseudo-3D height-shaded view.
 
@@ -316,3 +284,6 @@ Done:
 Proprietary, source-available. Copyright (c) 2026 Leo Y. Zhang. All rights
 reserved. You may read the source and run it locally to evaluate it; no other
 rights are granted. See [LICENSE](LICENSE) for the full terms.
+
+The typeface National Park (`src/ui/fonts/`) is not part of that: it is under
+the SIL Open Font License 1.1, see [OFL.txt](src/ui/fonts/OFL.txt).

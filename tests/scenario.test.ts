@@ -185,6 +185,11 @@ describe('scenarioToSimConfig', () => {
     expect(cfg.Tambient).toBe(20)
   })
 
+  it('moves the melt more often on smaller cells, and as before on 1 cm ones', () => {
+    expect(scenarioToSimConfig(minimal, DIMS).flowPeriod).toBe(2)
+    expect(scenarioToSimConfig(minimal, { ...DIMS, dx: 0.001 }).flowPeriod).toBeCloseTo(0.1, 12)
+  })
+
   it('builds heater columns from centre and span, at least one wide', () => {
     const cfg = scenarioToSimConfig(minimal, DIMS)
     // 40% span centred at 50% over 120 columns -> [36, 84)
@@ -234,5 +239,55 @@ describe('scenarioToSimConfig', () => {
     expect(sim.grid.materials).toContain(MATERIALS['solder'])
     expect(sim.mouldMat).toBe(MATERIALS['steel'])
     expect(() => sim.step(2)).not.toThrow()
+  })
+})
+
+describe('a mould always has something to pour', () => {
+  it('a link with scene=mould alone pours the chosen material, hot and liquid', () => {
+    const s = scenarioFromQuery('?material=solder&scene=mould')
+    expect(s.source?.materialId).toBe('solder')
+    expect(s.source!.T).toBeGreaterThan(MATERIALS['solder']!.Tliquidus)
+    expect(s.source!.massRate).toBeGreaterThan(0)
+    const sim = new Sim(scenarioToSimConfig(s, { width: 40, height: 24, dx: 0.001 }))
+    for (let k = 0; k < 100; k++) sim.step(0.1)
+    expect(sim.pouredJoules).toBeGreaterThan(0)
+  })
+
+  it('keeps what the link says about the pour, and fills in the rest', () => {
+    const s = scenarioFromQuery('?material=wax&scene=mould&srcT=90&twall=-10')
+    expect(s.source).toMatchObject({ materialId: 'wax', T: 90 })
+    expect(s.mould).toEqual({ Twall: -10 })
+  })
+
+  it('a file without a pour gets one too, and no other scene does', () => {
+    const plain = { ...DEFAULT_SCENARIO, preset: 'mould' as const }
+    expect(scenarioFromJSON(JSON.stringify(plain)).source?.materialId).toBe('cheese')
+    expect(scenarioFromQuery('?scene=block').source).toBeUndefined()
+  })
+})
+
+describe('the bent material travels with the scenario', () => {
+  const bent = { ...DEFAULT_SCENARIO, bend: { k: 2, latent: 1.5, visc: 0.1 } }
+  it('through a link and through a file', () => {
+    expect(scenarioFromQuery(scenarioToQuery(bent))).toEqual(bent)
+    expect(scenarioFromJSON(scenarioToJSON(bent))).toEqual(bent)
+  })
+  it('changes the chosen material alone, and stays inside the sliders', () => {
+    const cheese = MATERIALS['cheese']!
+    const cfg = scenarioToSimConfig(bent, { width: 40, height: 24, dx: 0.001 })
+    expect(cfg.material.k).toBeCloseTo(2 * cheese.k, 12)
+    expect(cfg.material.latentHeat).toBeCloseTo(1.5 * cheese.latentHeat, 6)
+    expect(cfg.material.mu0).toBeCloseTo(0.1 * cheese.mu0, 9)
+    expect(scenarioFromQuery('?k=99&latent=0&visc=x').bend).toEqual({ k: 4, latent: 1, visc: 1 })
+  })
+  it('an unbent one is not mentioned', () => {
+    expect(scenarioToQuery({ ...bent, bend: { k: 1, latent: 1, visc: 1 } })).toBe(scenarioToQuery(DEFAULT_SCENARIO))
+  })
+  it('the poured metal is the bent one', () => {
+    const cfg = scenarioToSimConfig(
+      { ...scenarioFromQuery('?material=solder&scene=mould'), bend: bent.bend },
+      { width: 40, height: 24, dx: 0.001 },
+    )
+    expect(cfg.source!.material).toBe(cfg.material)
   })
 })

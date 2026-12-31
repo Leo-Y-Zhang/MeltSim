@@ -46,32 +46,15 @@ describe('renderToRGBA', () => {
     expect(dist(moltenPix, wax.meltColor)).toBeLessThan(dist(solidPix, wax.meltColor))
   })
 
-  it('adds a warm glow to strongly superheated cells', () => {
-    const g = createGrid(2, 1, [wax])
-    g.mass[0] = 1
-    g.energy[0] = enthalpyFromTemperature(wax, wax.Tliquidus)
-    g.mass[1] = 1
-    g.energy[1] = enthalpyFromTemperature(wax, 300)
-    const buf = renderToRGBA(g)
-    // superheated pixel should be at least as red and less blue than at liquidus
-    expect(pixel(buf, 1)[0]).toBeGreaterThanOrEqual(pixel(buf, 0)[0]!)
-    expect(pixel(buf, 1)[2]).toBeLessThan(pixel(buf, 0)[2]!)
-  })
-
-  it('blends partially filled cells toward the background', () => {
+  it('takes its colour from the melted share alone, not from fill or heat', () => {
     const g = createGrid(3, 1, [wax])
-    g.mass[0] = 1
-    g.energy[0] = enthalpyFromTemperature(wax, 20)
-    g.mass[1] = 0.5
-    g.energy[1] = 0.5 * enthalpyFromTemperature(wax, 20)
-    const full = pixel(renderToRGBA(g), 0)
-    const half = pixel(renderToRGBA(g), 1)
-    const bg = BG_COLOR
-    for (const c of [0, 1, 2] as const) {
-      const between =
-        (half[c]! >= Math.min(full[c]!, bg[c]!) && half[c]! <= Math.max(full[c]!, bg[c]!))
-      expect(between).toBe(true)
-    }
+    const h = enthalpyFromTemperature(wax, wax.Tliquidus)
+    g.mass.set([1, 0.4, 1])
+    g.energy.set([h, 0.4 * h, enthalpyFromTemperature(wax, 300)])
+    const buf = renderToRGBA(g)
+    expect(pixel(buf, 0)).toEqual([...wax.meltColor, 255])
+    expect(pixel(buf, 1)).toEqual(pixel(buf, 0))
+    expect(pixel(buf, 2)).toEqual(pixel(buf, 0))
   })
 
   it('reuses a provided output buffer', () => {

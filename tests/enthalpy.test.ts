@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { MATERIALS, listMaterials } from '../src/core/materials.ts'
 import {
+  boilEnthalpy,
   enthalpyFromTemperature,
+  exchangeWithAir,
   liquidFraction,
   temperatureFromEnthalpy,
 } from '../src/core/enthalpy.ts'
@@ -97,5 +99,29 @@ describe('liquidFraction', () => {
         expect(phi).toBeLessThanOrEqual(1)
       }
     }
+  })
+})
+
+describe('exchange with the air', () => {
+  it('solves h + g (T(h) - Tair) = before on every branch of the curve', () => {
+    const wax = MATERIALS['wax']!
+    for (const before of [-90_000, 0, 60_000, 199_000, 260_000, 900_000]) {
+      for (const g of [1e-3, 10, 1e4]) {
+        const after = exchangeWithAir(wax, before, g, 20)
+        const back = after + g * (temperatureFromEnthalpy(wax, after) - 20)
+        expect(Math.abs(back - before)).toBeLessThan(1e-6 * (Math.abs(before) + g * 400))
+      }
+    }
+  })
+
+  it('a film however thin ends at the temperature of the air, never past it', () => {
+    const wax = MATERIALS['wax']!
+    expect(temperatureFromEnthalpy(wax, exchangeWithAir(wax, 260_000, 1e12, 20))).toBeCloseTo(20, 6)
+  })
+
+  it('boiling water loses heat at 100 degrees, however much it holds', () => {
+    const ice = MATERIALS['ice']!
+    const over = boilEnthalpy(ice) + 1e6
+    expect(over - exchangeWithAir(ice, over, 50, 20)).toBeCloseTo(50 * (100 - 20), 6)
   })
 })

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   TimeSeries,
   energyFlows,
+  missedHeat,
   seriesToPolyline,
+  twoSums,
   type Ledger,
   type Point,
 } from '../src/charts/charts.ts'
@@ -241,5 +243,29 @@ describe('energyFlows', () => {
   it('skips only the zero channels, keeping the rest in order', () => {
     const flows = energyFlows({ ...zero, heaterJoules: 100, ventedJoules: 10 })
     expect(flows.map((f) => f.label)).toEqual(['Heater', 'Vented'])
+  })
+})
+
+describe('twoSums', () => {
+  it('agrees for a bench at rest, where only rounding has moved', () => {
+    expect(twoSums(3e-11, -2e-11, 5e-11, 50)).toMatch(/^agree/)
+    expect(twoSums(0, 0, 0, 50)).toMatch(/^agree/)
+  })
+  it('names a gap that is there, as a share of the heat that moved', () => {
+    expect(twoSums(1000, 990, 1000, 50)).toBe('differ by 1.0%')
+    expect(twoSums(1, 0, 1, 50)).toBe('differ by 2.0%')
+  })
+})
+
+describe('missedHeat', () => {
+  const kJ = (j: number): string => `${j / 1000} kJ`
+  it('says nothing while every joule arrives', () => {
+    expect(missedHeat({ bareJoules: 0, refusedJoules: 0 }, 50, kJ)).toBe('')
+    expect(missedHeat({ bareJoules: 20, refusedJoules: 30 }, 50, kJ)).toBe('')
+  })
+  it('names what met no material and what the hottest cells refused', () => {
+    expect(missedHeat({ bareJoules: 4000, refusedJoules: 0 }, 50, kJ)).toMatch(/4 kJ .*no material/)
+    expect(missedHeat({ bareJoules: 0, refusedJoules: 9000 }, 50, kJ)).toMatch(/9 kJ .*limit/)
+    expect(missedHeat({ bareJoules: 4000, refusedJoules: 9000 }, 50, kJ)).toMatch(/4 kJ .*9 kJ/)
   })
 })

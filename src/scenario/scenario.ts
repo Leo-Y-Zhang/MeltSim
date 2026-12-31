@@ -20,7 +20,7 @@
  *    format, not a hand-typed surface): structurally invalid input throws,
  *    though out-of-range numbers are still clamped for forward compatibility.
  */
-import { MATERIALS, selectableMaterials, type Material } from '../core/materials.ts'
+import { MATERIALS, selectableMaterials, withOverrides, type Material } from '../core/materials.ts'
 import type { ScenePreset, SimConfig } from '../core/sim.ts'
 
 export interface Scenario {
@@ -43,6 +43,8 @@ export interface Scenario {
   warp?: number
   /** Start the sim running immediately. */
   autorun?: boolean
+  /** The chosen material bent: factors on conductivity, melting heat and thickness. */
+  bend?: { k: number; latent: number; visc: number }
   /** Optional pour source (mould/casting scenes). Coordinates are percentages. */
   source?: {
     materialId: string
@@ -76,9 +78,14 @@ const RANGE = {
   speedExp: [0, 6],
   warp: [0, 86_400],
   T: [-100, 350],
-  massRate: [0, 1],
+  massRate: [0, 20],
   Twall: [-100, 350],
+  // As the sliders have them. Melting heat never below 1: see melting_band.test.ts.
+  k: [0.25, 4],
+  latent: [1, 4],
+  visc: [0.1, 10],
 } as const
+const BEND_KEYS = ['k', 'latent', 'visc'] as const
 
 const PRESETS: readonly ScenePreset[] = ['block', 'slab', 'mound', 'toast', 'mould']
 const SIDES: readonly Scenario['heaterSide'][] = ['top', 'bottom', 'off']
@@ -116,6 +123,23 @@ function resolveMaterial(id: string, fallback: string): Material {
   return MATERIALS[chosen]!
 }
 
+/** What a mould is filled with when nothing else is said: the material, well above melting. */
+export function defaultPour(materialId: string): NonNullable<Scenario['source']> {
+  const T = Math.min(340, Math.ceil(MATERIALS[materialId]!.Tliquidus / 5) * 5 + 60)
+  return { materialId, T, massRate: 3, x0Pct: 12, x1Pct: 88 }
+}
+
+/** A mould needs a pour and cold walls. Fills in whichever of the two is missing. */
+export function withPour(s: Scenario): Scenario {
+  if (s.preset !== 'mould') return s
+  return { ...s, source: s.source ?? defaultPour(s.materialId), mould: s.mould ?? { Twall: 20 } }
+}
+
+/** The bend, or nothing at all when every factor is 1. */
+function bent(b: Scenario['bend']): Scenario['bend'] {
+  return b && BEND_KEYS.some((key) => b[key] !== 1) ? { k: b.k, latent: b.latent, visc: b.visc } : undefined
+}
+
 // ---------------------------------------------------------------------------
 // Query string
 // ---------------------------------------------------------------------------
@@ -135,6 +159,8 @@ export function scenarioToQuery(s: Scenario): string {
   p.set('span', String(s.spanPct))
   p.set('center', String(s.centerPct))
   p.set('speed', String(s.speedExp))
+  const bend = bent(s.bend)
+  if (bend) for (const key of BEND_KEYS) p.set(key, String(bend[key]))
   if (s.warp !== undefined) p.set('warp', String(s.warp))
   if (s.autorun) p.set('autorun', '1')
   if (s.source) {
@@ -191,11 +217,20 @@ export function scenarioFromQuery(q: string, base: Scenario = DEFAULT_SCENARIO):
   if (p.has('autorun')) s.autorun = true
   else if (base.autorun) s.autorun = true
 
-  // A source needs at least its material key to be meaningful; the rest of its
-  // fields fall back to the base source (if any) or to neutral defaults.
-  if (p.has('srcMaterial') || base.source) {
-    const bs = base.source
+  const bend = bent({
+    k: num('k', RANGE.k, base.bend?.k ?? 1),
+    latent: num('latent', RANGE.latent, base.bend?.latent ?? 1),
+    visc: num('visc', RANGE.visc, base.bend?.visc ?? 1),
+  })
+  if (bend) s.bend = bend
+
+  // A source needs at least its material key to be meaningful, except in a
+  // mould, which always pours; the rest of its fields fall back to the base
+  // source (if any), to the usual pour, or to neutral defaults.
+  if (p.has('srcMaterial') || base.source || preset === 'mould') {
     const srcId = p.get('srcMaterial')
+    const poured = srcId !== null && isSelectableId(srcId) ? srcId : materialId
+    const bs = base.source ?? (preset === 'mould' ? defaultPour(poured) : undefined)
     const srcMaterialId =
       srcId !== null && isSelectableId(srcId) ? srcId : (bs?.materialId ?? base.materialId)
     s.source = {
@@ -216,7 +251,7 @@ export function scenarioFromQuery(q: string, base: Scenario = DEFAULT_SCENARIO):
   if (p.has('twall')) s.mould = { Twall: clamp(Number(p.get('twall')), RANGE.Twall, base.mould?.Twall ?? 20) }
   else if (base.mould) s.mould = { Twall: base.mould.Twall }
 
-  return s
+  return withPour(s)
 }
 
 // ---------------------------------------------------------------------------
@@ -235,6 +270,8 @@ export function scenarioToJSON(s: Scenario): string {
     centerPct: s.centerPct,
     speedExp: s.speedExp,
   }
+  const bend = bent(s.bend)
+  if (bend) out.bend = bend
   if (s.warp !== undefined) out.warp = s.warp
   if (s.autorun !== undefined) out.autorun = s.autorun
   if (s.source) out.source = { ...s.source }
@@ -290,6 +327,17 @@ export function scenarioFromJSON(j: string): Scenario {
     s.autorun = o['autorun']
   }
 
+  if (o['bend'] !== undefined) {
+    const b = o['bend']
+    if (typeof b !== 'object' || b === null || Array.isArray(b)) {
+      throw new Error('scenario.bend must be an object')
+    }
+    const factor = (key: (typeof BEND_KEYS)[number]): number =>
+      clamp(reqNum((b as Record<string, unknown>)[key], `bend.${key}`), RANGE[key], 1)
+    const bend = bent({ k: factor('k'), latent: factor('latent'), visc: factor('visc') })
+    if (bend) s.bend = bend
+  }
+
   if (o['source'] !== undefined) {
     const src = o['source']
     if (typeof src !== 'object' || src === null || Array.isArray(src)) {
@@ -318,7 +366,7 @@ export function scenarioFromJSON(j: string): Scenario {
     }
   }
 
-  return s
+  return withPour(s)
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +401,14 @@ export function scenarioToSimConfig(
   s: Scenario,
   dims: { width: number; height: number; dx: number },
 ): SimConfig {
-  const material = resolveMaterial(s.materialId, DEFAULT_SCENARIO.materialId)
+  const plain = resolveMaterial(s.materialId, DEFAULT_SCENARIO.materialId)
+  const bend = bent(s.bend)
+  const material = bend === undefined ? plain : withOverrides(plain, {
+    k: plain.k * bend.k,
+    latentHeat: plain.latentHeat * bend.latent,
+    mu0: plain.mu0 * bend.visc,
+    muMin: plain.muMin * bend.visc,
+  })
   const { x0, x1 } = spanToCols(s.centerPct, s.spanPct, dims.width)
   const on = s.heaterSide !== 'off'
 
@@ -376,6 +431,9 @@ export function scenarioToSimConfig(
       on,
     },
     flowRate: 0.25,
+    // A cell of 1 mm fills a hundred times faster than one of 1 cm, so the melt
+    // must move more often: every 0.1 s there, every 2 s with 1 cm cells.
+    flowPeriod: dims.dx < 0.005 ? 100 * dims.dx : 2,
     preset: s.preset,
   }
 
@@ -385,10 +443,11 @@ export function scenarioToSimConfig(
       Math.abs(s.source.x1Pct - s.source.x0Pct),
       dims.width,
     )
+    const poured = resolveMaterial(s.source.materialId, s.materialId)
     cfg.source = {
       x0: cols.x0,
       x1: cols.x1,
-      material: resolveMaterial(s.source.materialId, s.materialId),
+      material: poured === plain ? material : poured,
       T: s.source.T,
       massRate: s.source.massRate,
       on: true,

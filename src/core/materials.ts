@@ -6,7 +6,8 @@
  * mushy zone [Tsolidus, Tliquidus]: pure substances (ice) get a narrow
  * artificial band so the fixed-grid enthalpy method stays well-defined, and
  * cheese (which softens rather than truly melting) gets an *effective* latent
- * heat. See README "Physics" for the full list of simplifications.
+ * heat. `latentHeat` is all the heat the band takes, warming included, so it
+ * must exceed c (Tl - Ts), or melting would be a shortcut. See README "Physics" for the full list of simplifications.
  */
 export interface Material {
   readonly id: string
@@ -92,7 +93,9 @@ export const MATERIALS: Record<string, Material> = {
     cSolid: 2600,
     cLiquid: 3300,
     k: 0.35,
-    latentHeat: 30_000,
+    // About 30 kJ/kg to soften the fat plus 59 kJ/kg to warm the 20 degrees of
+    // the band: the model folds the warming into the band (see enthalpy.ts).
+    latentHeat: 90_000,
     Tsolidus: 45,
     Tliquidus: 65,
     mu0: 600,

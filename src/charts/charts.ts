@@ -202,3 +202,30 @@ function pushSigned(out: EnergyFlow[], label: string, joules: number): void {
   if (joules === 0) return
   out.push({ label, joules: Math.abs(joules), kind: joules > 0 ? 'in' : 'out' })
 }
+
+/**
+ * How far the two sums of the account are apart, as a share of all the heat
+ * that moved. Below `least` joules nothing has moved that the page can show:
+ * a bench at rest leaves rounding behind, and rounding against itself is no gap.
+ */
+export function twoSums(booked: number, found: number, moved: number, least: number): string {
+  const off = Math.abs(booked - found) / Math.max(moved, least)
+  if (off < 1e-9) return 'agree to within one part in a billion'
+  return `differ by ${(off * 100).toPrecision(2)}%`
+}
+
+/**
+ * What the heater was set to give and no cell took, in words, or nothing at all
+ * below `least` joules. It never entered the bench, so it stands beside the
+ * account and not in it.
+ */
+export function missedHeat(
+  l: { bareJoules: number; refusedJoules: number },
+  least: number,
+  words: (joules: number) => string,
+): string {
+  const parts: string[] = []
+  if (l.bareJoules > least) parts.push(`${words(l.bareJoules)} where no material lies`)
+  if (l.refusedJoules > least) parts.push(`${words(l.refusedJoules)} that cells at their limit of 350 °C, or boiled dry, did not take`)
+  return parts.length ? `The heater also gave ${parts.join(' and ')}.` : ''
+}

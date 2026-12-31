@@ -3,184 +3,169 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MeltSim — thermodynamics sandbox</title>
+  <meta name="description" content="Melt cheese, ice and metal in the browser and watch where the heat goes. An enthalpy-method simulation checked against exact solutions." />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f7d56b" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#2b1a13" media="(prefers-color-scheme: dark)" />
+  <title>MeltSim: where the heat goes when things melt</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 13h3l3-8h2l1 8h5' fill='none' stroke='%23b3261e' stroke-width='2.4'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/src/ui/style.css" />
 </head>
 <body>
-  <main class="bench">
-    <header class="masthead">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <h1>MELT<em>SIM</em></h1>
-        <span class="brand-sub">enthalpy-method thermodynamics sandbox</span>
+  <header class="top">
+    <h1>MeltSim</h1>
+    <p class="lead">Where does the heat go while something melts? Pick an experiment and watch.</p>
+  </header>
+
+  <main>
+    <div class="experiments" id="seg-experiment" role="group" aria-label="Experiment"></div>
+
+    <div class="bench">
+      <section class="stage" aria-label="The bench">
+        <div class="slot slot-top">
+          <input id="burner-top" class="burner" type="range" step="1" aria-label="Move the grill" />
+          <span class="nozzle" id="nozzle" hidden>pour</span>
+        </div>
+        <canvas id="stage" width="960" height="576" role="img" aria-label="Section through the material"></canvas>
+        <div class="slot slot-bottom">
+          <input id="burner-bottom" class="burner" type="range" step="1" aria-label="Move the hotplate" />
+        </div>
+        <p class="ruler"><span>12 cm</span></p>
+      </section>
+
+      <section class="curve" aria-labelledby="curve-title">
+        <h2 id="curve-title">Heating curve of <span id="curve-material">cheese</span></h2>
+        <canvas id="curve" width="560" height="420" role="img" aria-label="Temperature against heat content; every cell of the material is a dot on the curve"></canvas>
+        <p class="note">One dot for every cell. Heat moves it to the right. In the shaded stretch the heat goes into melting, so the temperature rises less, or not at all.</p>
+      </section>
+    </div>
+
+    <p class="watch" id="watch"></p>
+
+    <div class="transport">
+      <button id="btn-run" class="primary">Pause</button>
+      <button id="btn-reset">Start again</button>
+      <div class="seg" id="seg-view" role="group" aria-label="Colour">
+        <button data-v="material">Material</button>
+        <button data-v="temperature">Temperature</button>
       </div>
-      <dl class="readouts">
-        <div class="readout"><dt>sim clock</dt><dd id="ro-clock">0:00:00</dd></div>
-        <div class="readout"><dt>molten</dt><dd id="ro-melt">0.0%</dd></div>
-        <div class="readout is-hot"><dt>T max</dt><dd id="ro-tmax">--</dd></div>
-        <div class="readout is-cool"><dt>T min</dt><dd id="ro-tmin">--</dd></div>
-        <div class="readout"><dt>probe</dt><dd id="ro-probe">--</dd></div>
-      </dl>
-    </header>
+      <label class="slider speed">
+        <span>Speed <output id="out-speed"></output></span>
+        <input id="in-speed" type="range" min="0" max="3" step="0.05" />
+      </label>
+    </div>
 
-    <section class="window-frame">
-      <canvas id="stage" width="960" height="576"></canvas>
-      <div class="window-etch" aria-hidden="true"></div>
-      <div class="stamp" id="stamp" hidden>STANDBY</div>
-      <div class="legend" aria-hidden="true">
-        <span id="legend-lo">solid</span>
-        <div class="legend-bar" id="legend-bar"></div>
-        <span id="legend-hi">molten</span>
-      </div>
-    </section>
+    <dl class="readouts">
+      <div><dt>Time on the bench</dt><dd id="ro-clock">0:00:00</dd></div>
+      <div><dt>Melted</dt><dd id="ro-melt">0%</dd></div>
+      <div><dt>Coldest</dt><dd id="ro-tmin"></dd></div>
+      <div><dt>Hottest</dt><dd id="ro-tmax"></dd></div>
+      <div class="wide"><dt>Under the pointer</dt><dd id="ro-probe">point at the material</dd></div>
+    </dl>
 
-    <aside class="rail">
-      <section class="ctl">
-        <h2>material</h2>
-        <div class="seg" id="seg-material" role="group" aria-label="material"></div>
-      </section>
-
-      <section class="ctl">
-        <h2>scene</h2>
-        <div class="seg" id="seg-scene" role="group" aria-label="scene">
-          <button data-v="block">block</button>
-          <button data-v="slab">slab</button>
-          <button data-v="mound">mound</button>
-          <button data-v="toast">toast</button>
-          <button data-v="mould">cast</button>
+    <div class="lower">
+      <details class="change" open>
+        <summary>Change the experiment</summary>
+        <div class="controls">
+          <fieldset>
+            <legend>Material</legend>
+            <div class="seg" id="seg-material" role="group" aria-label="Material"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Shape</legend>
+            <div class="seg" id="seg-scene" role="group" aria-label="Shape">
+              <button data-v="block">Block</button>
+              <button data-v="slab">Slab</button>
+              <button data-v="mound">Mound</button>
+              <button data-v="toast">On toast</button>
+              <button data-v="mould">Pour into a mould</button>
+            </div>
+          </fieldset>
+          <fieldset id="ctl-heater">
+            <legend>Heater</legend>
+            <div class="seg" id="seg-side" role="group" aria-label="Heater">
+              <button data-v="top">Grill above</button>
+              <button data-v="bottom">Plate below</button>
+              <button data-v="off">Off</button>
+            </div>
+            <label class="slider"><span>Power <output id="out-power"></output></span>
+              <input id="in-power" type="range" min="2" max="60" step="1" /></label>
+            <label class="slider"><span>Width <output id="out-span"></output></span>
+              <input id="in-span" type="range" min="10" max="100" step="5" /></label>
+          </fieldset>
+          <fieldset id="ctl-pour" hidden>
+            <legend>Pour</legend>
+            <label class="slider"><span>Melt poured at <output id="out-pour-temp"></output></span>
+              <input id="in-pour-temp" type="range" min="30" max="340" step="5" /></label>
+            <label class="slider"><span>Mould held at <output id="out-mould-temp"></output></span>
+              <input id="in-mould-temp" type="range" min="-40" max="40" step="5" /></label>
+          </fieldset>
+          <fieldset>
+            <legend>Room</legend>
+            <label class="slider"><span>Air <output id="out-ambient"></output></span>
+              <input id="in-ambient" type="range" min="-25" max="60" step="1" /></label>
+          </fieldset>
+          <fieldset>
+            <legend>Bend the material</legend>
+            <label class="slider"><span>Conducts heat <output id="out-k"></output></span>
+              <input id="in-k" type="range" min="0.25" max="4" step="0.05" value="1" /></label>
+            <label class="slider"><span>Heat needed to melt <output id="out-latent"></output></span>
+              <input id="in-latent" type="range" min="1" max="4" step="0.05" value="1" /></label>
+            <label class="slider"><span>Thickness of the melt <output id="out-visc"></output></span>
+              <input id="in-visc" type="range" min="0.1" max="10" step="0.1" value="1" /></label>
+          </fieldset>
         </div>
-        <p class="hint" id="scene-hint">drag on the window to aim the heater</p>
-      </section>
-
-      <section class="ctl">
-        <h2>view</h2>
-        <div class="seg" id="seg-view" role="group" aria-label="field view">
-          <button data-v="material">phase</button>
-          <button data-v="temperature">temp</button>
-          <button data-v="energy">energy</button>
+        <div class="files">
+          <button id="btn-link">Copy link</button>
+          <button id="btn-save">Save</button>
+          <button id="btn-load">Load</button>
+          <button id="btn-snap">Save picture</button>
+          <input type="file" id="file-scenario" accept="application/json" hidden />
+          <span id="scenario-msg" role="status"></span>
         </div>
-        <label class="check">
-          <input type="checkbox" id="chk-iso" />
-          <span>isotherms (melt band contours)</span>
-        </label>
-      </section>
+      </details>
 
-      <section class="ctl" id="ctl-heater">
-        <h2>heater</h2>
-        <div class="seg" id="seg-side" role="group" aria-label="heater side">
-          <button data-v="top">top</button>
-          <button data-v="bottom">bottom</button>
-          <button data-v="off">off</button>
-        </div>
-        <label class="slider">
-          <span>power <output id="out-power">25</output> kW/m²</span>
-          <input id="in-power" type="range" min="2" max="60" step="1" value="25" />
-        </label>
-        <label class="slider">
-          <span>span <output id="out-span">40</output>%</span>
-          <input id="in-span" type="range" min="10" max="100" step="5" value="40" />
-        </label>
-      </section>
-
-      <section class="ctl" id="ctl-pour" hidden>
-        <h2>casting pour</h2>
-        <label class="slider">
-          <span>pour temp <output id="out-pour-temp">120</output> °C</span>
-          <input id="in-pour-temp" type="range" min="30" max="340" step="5" value="120" />
-        </label>
-        <label class="slider">
-          <span>pour rate <output id="out-pour-rate">6</output></span>
-          <input id="in-pour-rate" type="range" min="1" max="20" step="1" value="6" />
-        </label>
-        <label class="slider">
-          <span>mould temp <output id="out-mould-temp">-20</output> °C</span>
-          <input id="in-mould-temp" type="range" min="-40" max="40" step="5" value="-20" />
-        </label>
-        <p class="hint">pour the selected material into a cold steel mould and watch it set</p>
-      </section>
-
-      <section class="ctl">
-        <h2>environment</h2>
-        <label class="slider">
-          <span>ambient <output id="out-ambient">22</output> °C</span>
-          <input id="in-ambient" type="range" min="-25" max="60" step="1" value="22" />
-        </label>
-        <label class="slider">
-          <span>time × <output id="out-speed">126</output></span>
-          <input id="in-speed" type="range" min="0" max="3.6" step="0.05" value="2.1" />
-        </label>
-      </section>
-
-      <section class="ctl" id="ctl-tune">
-        <h2>material tuning</h2>
-        <label class="slider">
-          <span>conductivity × <output id="out-k">1.0</output></span>
-          <input id="in-k" type="range" min="0.25" max="4" step="0.05" value="1" />
-        </label>
-        <label class="slider">
-          <span>latent heat × <output id="out-latent">1.0</output></span>
-          <input id="in-latent" type="range" min="0.25" max="4" step="0.05" value="1" />
-        </label>
-        <label class="slider">
-          <span>viscosity × <output id="out-visc">1.0</output></span>
-          <input id="in-visc" type="range" min="0.1" max="10" step="0.1" value="1" />
-        </label>
-        <button id="btn-tune-reset" class="btn-ghost btn-wide">RESET TUNING</button>
-      </section>
-
-      <section class="ctl">
-        <h2>instruments</h2>
-        <figure class="chart">
-          <figcaption>T max vs time <span id="chart-temp-hi" class="chart-hi">--</span></figcaption>
-          <svg viewBox="0 0 100 38" preserveAspectRatio="none" class="chart-svg">
-            <polyline id="chart-temp" fill="none" vector-effect="non-scaling-stroke" />
-          </svg>
-        </figure>
-        <figure class="chart">
-          <figcaption>molten % vs time <span id="chart-melt-hi" class="chart-hi">--</span></figcaption>
-          <svg viewBox="0 0 100 38" preserveAspectRatio="none" class="chart-svg">
+      <section class="ledger" aria-labelledby="ledger-title">
+        <h2 id="ledger-title">Where the heat went</h2>
+        <table>
+          <tbody id="ledger-rows"></tbody>
+          <tfoot>
+            <tr><th scope="row">Should be in the bench</th><td id="ledger-sum"></td></tr>
+            <tr><th scope="row">Is in the bench, cell by cell</th><td id="ledger-is"></td></tr>
+          </tfoot>
+        </table>
+        <p class="note" id="ledger-check"></p>
+        <figure>
+          <figcaption>Melted over time <span id="chart-span"></span></figcaption>
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
             <polyline id="chart-melt" fill="none" vector-effect="non-scaling-stroke" />
           </svg>
         </figure>
       </section>
+    </div>
 
-      <section class="ctl">
-        <h2>energy budget</h2>
-        <div class="energy" id="energy-bars"></div>
-        <p class="hint" id="energy-check">ledger balances to machine precision</p>
-      </section>
-
-      <section class="ctl transport">
-        <button id="btn-run" class="btn-run" aria-pressed="false">RUN</button>
-        <button id="btn-reset" class="btn-ghost">RESET</button>
-        <button id="btn-snap" class="btn-ghost">PNG</button>
-      </section>
-
-      <section class="ctl">
-        <h2>scenario</h2>
-        <div class="transport">
-          <button id="btn-link" class="btn-ghost">COPY LINK</button>
-          <button id="btn-save" class="btn-ghost">SAVE</button>
-          <button id="btn-load" class="btn-ghost">LOAD</button>
-        </div>
-        <input type="file" id="file-scenario" accept="application/json" hidden />
-        <p class="hint" id="scenario-msg" hidden></p>
-      </section>
-
-      <p class="fineprint">
-        Educational model — enthalpy-method conduction, boiling &amp; solidification
-        with a mass-conserving slumping automaton. Not a CFD solver.
-      </p>
-    </aside>
-
-    <footer class="strip">
-      <span><kbd>space</kbd> run / pause</span>
-      <span><kbd>R</kbd> reset</span>
-      <span><kbd>1–7</kbd> materials</span>
-      <span><kbd>V</kbd> cycle view</span>
-      <span class="strip-right">grid 120×72 · Δx 1 cm · explicit FTCS</span>
-    </footer>
+    <section class="how">
+      <div>
+        <h2>One rule</h2>
+        <p>Every cell keeps its heat, not its temperature. The temperature is read off the heating curve. Melting, freezing and boiling need no rule of their own.</p>
+      </div>
+      <div>
+        <h2>Checked</h2>
+        <p>A wall that melts a column has an exact answer, found by Stefan. The simulated melt line stays within 1.5% of it, and within 2% when the column freezes. <a href="https://github.com/Leo-Y-Zhang/MeltSim/blob/main/tests/stefan.test.ts">See the test.</a></p>
+      </div>
+      <div>
+        <h2>Not claimed</h2>
+        <p>The heat is physics; the flow is a simple rule that lets melt creep and drip. Material numbers are rounded, and cheese softens more than it melts. <a href="https://github.com/Leo-Y-Zhang/MeltSim">Read the source.</a></p>
+      </div>
+    </section>
   </main>
+
+  <footer class="keys">
+    <span><kbd>space</kbd> run or pause</span>
+    <span><kbd>R</kbd> start again</span>
+    <span><kbd>V</kbd> colour</span>
+    <span><kbd>1</kbd> to <kbd>5</kbd> experiments</span>
+  </footer>
   <script type="module" src="/src/ui/main.ts"></script>
 </body>
 </html>

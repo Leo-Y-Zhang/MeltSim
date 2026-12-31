@@ -1,10 +1,49 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
-Of the nine files that `npm run export:frames` writes, five change a little,
-because of the first point below: both cheese pictures, the cheese animation,
-the solder and the boiling water. The other four stay byte for byte the same.
+The page is built anew around one picture: the heating curve, with every cell
+as a dot on it. All files in `docs/media/` are new.
+
+### Changed
+
+- **Scale**: the bench is 12 cm wide with cells of 1 mm (it was 1.2 m with
+  cells of 1 cm). Melting now takes minutes, as in a kitchen, and the heater no
+  longer sits at its 350 °C limit. A link saved with version 1 still opens, at
+  the new scale.
+- **Picture**: a section drawing. Solid is hatched, melt is plain, the surface
+  is as high as the mass below it, and a red line marks the melt front. The
+  orange tint on hot melt is gone: temperature has its own colouring.
+- **Five experiments** that start by themselves, each with a sentence that
+  `tests/experiments.test.ts` checks.
+- **Heater**: a slider as wide as the heated part, for mouse, touch and keys.
+- **Speed**: the simulation gets a fixed share of each picture. A slow device
+  gets a slower clock, shown beside the slider, and `warp=86400` in a link no
+  longer freezes the page.
+- **Energy account**: the page adds up the flows and compares them with the heat
+  in the cells. Before, it printed a fixed sentence.
+
+### Fixed
+
+- **Cheese**: 30 kJ/kg for a band 20 °C wide was less than plain warming takes,
+  so cheese got hotter faster while melting than before it. It is 90 kJ/kg now,
+  and `tests/melting_band.test.ts` holds every material to it.
+- **Heater and air**: both reached only the filled part of the surface cell, and
+  the rest was lost without a trace. With cells of 1 mm most surface cells are
+  part full while cheese melts, and 43 % of the grill's heat would arrive in
+  twenty minutes. Now every heated column gets flux x width x time, the air acts on
+  the whole surface, and the page names what went to bare plate or was refused
+  at 350 °C. The numbers of all scenes change with it. The grill is set to
+  7 kW/m² (it was 12), a value from published work on infrared cooking.
+- **Cells at the 350 °C limit**: the air takes what it takes at 350 °C. It was
+  worked out at the temperature the cell would have had without the limit.
+- **Links**: `scene=mould` alone pours the chosen material again. Pause holds a
+  link that winds forward. A link no longer moves by itself for a visitor who
+  asked for less motion. The three "Bend the material" sliders are part of the
+  link and of the file.
+- Two tests on part-filled cells could not fail; they now compare exact colours.
+
+### Earlier in this version (25 December)
 
 ### Fixed
 
@@ -26,8 +65,7 @@ the solder and the boiling water. The other four stay byte for byte the same.
 - **Isotherms**: where the two hot corners of a block are top right and bottom
   left, the contour is now drawn around the right pair of corners. The overlay
   also sat half a cell up and to the left of the image.
-- **Scenarios**: loading one resets the tuned constants, which a scenario does
-  not carry.
+- **Scenarios**: loading one resets the tuned constants to those it carries.
 
 ## 1.0.2 — 2026-10-23
 

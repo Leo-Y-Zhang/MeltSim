@@ -141,21 +141,13 @@ describe("renderField 'energy' mode", () => {
 })
 
 describe('renderField partial fill', () => {
-  it('blends a half-full cell toward the background', () => {
+  it('gives a half-full cell the colour of its temperature', () => {
     const g = createGrid(2, 1, [wax])
-    g.mass[0] = 1
-    g.energy[0] = enthalpyFromTemperature(wax, 200)
-    g.mass[1] = 0.4
-    g.energy[1] = 0.4 * enthalpyFromTemperature(wax, 200)
+    const h = enthalpyFromTemperature(wax, 200)
+    g.mass.set([1, 0.4])
+    g.energy.set([h, 0.4 * h])
     const buf = renderField(g, 'temperature')
-    const full = pixel(buf, 0)
-    const half = pixel(buf, 1)
-    for (const c of [0, 1, 2] as const) {
-      const between =
-        half[c]! >= Math.min(full[c]!, BG_COLOR[c]!) &&
-        half[c]! <= Math.max(full[c]!, BG_COLOR[c]!)
-      expect(between).toBe(true)
-    }
+    expect(pixel(buf, 1)).toEqual(pixel(buf, 0))
   })
 })
 

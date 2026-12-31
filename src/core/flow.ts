@@ -64,6 +64,9 @@ export function flowStep(g: Grid, rate: number, parity: number): void {
       const i = y * width + x
       const mi = mass[i]!
       if (mi <= MASS_EPS) continue
+      // Nothing to do between equals. Asked first, because the viscosity below
+      // costs an exponential and a logarithm, and most of a pool is level.
+      if ((x === 0 || mass[i - 1]! >= mi) && (x === width - 1 || mass[i + 1]! >= mi)) continue
       const below = i + width
       const blockedBelow =
         y === height - 1 ||
