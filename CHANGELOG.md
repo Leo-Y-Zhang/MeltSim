@@ -1,10 +1,36 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
-Of the nine files that `npm run export:frames` writes, five change a little,
-because of the first point below: both cheese pictures, the cheese animation,
-the solder and the boiling water. The other four stay byte for byte the same.
+The page is built anew around one picture: the heating curve, with every cell
+as a dot on it. All files in `docs/media/` are new.
+
+### Changed
+
+- **Scale**: the bench is 12 cm wide with cells of 1 mm (it was 1.2 m with
+  cells of 1 cm). Melting now takes minutes, as in a kitchen, and the heater no
+  longer sits at its 350 °C limit. A link saved with version 1 still opens, at
+  the new scale.
+- **Picture**: a section drawing. Solid is hatched, melt is plain, the surface
+  is as high as the mass below it, and a red line marks the melt front. The
+  orange tint on hot melt is gone: temperature has its own colouring.
+- **Five experiments** that start by themselves, each with a sentence that
+  `tests/experiments.test.ts` checks.
+- **Heater**: a slider as wide as the heated part, for mouse, touch and keys.
+- **Speed**: the simulation gets a fixed share of each picture. A slow device
+  gets a slower clock, shown beside the slider, and `warp=86400` in a link no
+  longer freezes the page.
+- **Energy account**: the page adds up the flows and compares them with the heat
+  in the cells. Before, it printed a fixed sentence.
+
+### Fixed
+
+- **Cheese**: 30 kJ/kg for a band 20 °C wide was less than plain warming takes,
+  so cheese got hotter faster while melting than before it. It is 90 kJ/kg now,
+  and `tests/melting_band.test.ts` holds every material to it.
+- Two tests on part-filled cells could not fail; they now compare exact colours.
+
+### Earlier in this version (25 December)
 
 ### Fixed
 

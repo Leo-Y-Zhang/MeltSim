@@ -89,6 +89,8 @@ export interface SimConfig {
   heater: HeaterConfig
   /** Flow automaton rate knob in (0, 0.5]. */
   flowRate: number
+  /** Simulated seconds between two flow steps (default 2, for 1 cm cells). */
+  flowPeriod?: number
   preset: ScenePreset
   /**
    * Substrate material for two-material presets ('toast'). Optional: the
@@ -111,7 +113,7 @@ export interface SimStats {
   simTime: number
 }
 
-/** Seconds of simulated time per flow-automaton step. */
+/** Default simulated seconds per flow-automaton step. */
 const FLOW_PERIOD = 2
 /** Most flow steps in one call, so that a very long step cannot freeze the page. */
 const MAX_FLOW_STEPS = 60
@@ -261,9 +263,9 @@ export class Sim {
       this.applyMouldWalls(dx)
     }
     this.simTime += simDt
-    // The melt moves once per FLOW_PERIOD of simulated time, never per call: a
+    // The melt moves once per flowPeriod of simulated time, never per call: a
     // step too short for a move leaves its time to the next one.
-    const due = Math.floor(this.simTime / FLOW_PERIOD)
+    const due = Math.floor(this.simTime / (this.cfg.flowPeriod ?? FLOW_PERIOD))
     for (let s = Math.max(this.flowSteps, due - MAX_FLOW_STEPS); s < due; s++) {
       flowStep(this.grid, this.cfg.flowRate, s)
     }

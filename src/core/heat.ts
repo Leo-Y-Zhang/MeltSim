@@ -31,7 +31,7 @@ const SAFETY = 0.9
  * c_min is the smallest of cSolid, cLiquid and the melting band's own
  * L / (Tl - Ts): the latent heat is spread over the band, so that is what it
  * takes to warm a mushy cell by a degree. It is usually by far the largest of
- * the three, but for cheese (a wide band, little latent heat) it is the
+ * the three, but with a wide band and little latent heat it can be the
  * smallest, and a step sized without it turns that band into a checkerboard
  * whose hot cells keep drawing heat out of the cold ones.
  *

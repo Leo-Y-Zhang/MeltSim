@@ -1,5 +1,5 @@
 # Principles
-Checked: 2026-12-25
+Checked: 2026-12-31
 
 One page for the next person who changes this code, and for anyone asked to explain it.
 
@@ -9,6 +9,8 @@ One page for the next person who changes this code, and for anyone asked to expl
 - The heat side is compared with answers known from a formula. The flowing side is a simple rule for how melt creeps, and
   it makes no claim about real speed.
 - Material numbers are rounded. They are not reference data, and "melting" cheese is really fat that softens.
+- One picture carries the idea: the heating curve, with every cell as a dot on it. What the page says about an
+  experiment, a test checks.
 - It runs in the browser and calls nobody after the page has loaded.
 - Left out on purpose: three dimensions, growth and shrinking, bubbles, browning, mixing of two materials.
 
@@ -22,6 +24,7 @@ One page for the next person who changes this code, and for anyone asked to expl
 - Every joule over the edge is booked under its own name: heater, air, poured, mould, vapour, `src/core/sim.ts`.
 - The core knows no page. The bench, the charts and the pictures in the README run the same code,
   `scripts/export-frames.ts`.
+- Solid is hatched and melt is plain, so nobody needs to tell colours apart, `src/render/section.ts`.
 - The melt moves by simulated time, never by the number of calls, `step` in `src/core/sim.ts`.
 - Numbers from a shared link are pulled into a lawful range, and an unknown material falls back to the default,
   `src/scenario/scenario.ts`.
@@ -38,7 +41,8 @@ melt flows, and a scene typed into the code by hand.
 | Heat is lost or made where two materials of different density touch | The joules of a mixed closed box must stay the same | `tests/multimaterial.test.ts::conserves joules (not raw fill-weighted enthalpy) on a mixed insulated grid` |
 | The time step is too long for one material or for strong cooling, and cells get hotter than anything around them | The step looks at the melting band and at the air as well. A cold block in a warm room may never get warmer than the room | `tests/sim.test.ts::keeps the discrete maximum principle with a strong ambient exchange`, `tests/heat.test.ts::evens out a nearly uniform block of every material inside its melting band` |
 | Boiling takes away water and forgets the heat that leaves with it | Heat in minus heat out must equal the heat that is stored | `tests/boiling.test.ts::closes the energy ledger to float precision (in - out == stored delta)` |
-| How far a puddle spreads depends on the speed slider and on the screen, as it did when each picture moved the melt at least once | The melt moves once for every 2 simulated seconds, and time that is left over is kept for the next move. The same hour in steps of 1/60 s, 0.5 s and 2 s must cover the same floor. The old rule turned the test red: 24, 24 and 18 cells | `tests/sim.test.ts::spreads the melt equally far in the same hour, however it is cut into steps` |
+| How far a puddle spreads depends on the speed slider and on the screen, as it did when each picture moved the melt at least once | The melt moves once for every fixed stretch of simulated time (0.1 s on the page, 2 s by default), and time that is left over is kept for the next move. The same hour in steps of 1/60 s, 0.5 s and 2 s must cover the same floor. The old rule turned the test red: 24, 24 and 18 cells | `tests/sim.test.ts::spreads the melt equally far in the same hour, however it is cut into steps` |
 | The reading "molten" counts the toast or the mould as well, and liquid cheese on toast shows 47 % | It counts the chosen material alone. Counting everything turned both tests red | `tests/sim.test.ts::reads 100 % molten when all the cheese is liquid, whatever it lies on`, `tests/source_mould.test.ts::the mould does not count` |
-| Steps longer than 120 simulated seconds move the melt less than they should, because one step makes at most 60 moves, so that the page does not freeze. The slider at its end gets there only on a screen below 33 pictures a second; a shared link can ask for more speed | Nothing. The heat is still right | OPEN: hold the speed at what the page can show, and say so beside the slider |
-| The melting heat of cheese or chocolate is typed wrongly and the scene looks as good as before | Only ice is compared with a known value. Cheese with twice its melting heat, or chocolate with half, left all tests green | OPEN: name a source beside each number, and test the number against it |
+| A fast speed or a slow device asks for more than one picture can hold, and the page freezes or the melt lags behind the heat | The page steps in pieces of 5 simulated seconds at most and stops when its share of the picture is used up. The clock slows down and the page says so | By hand on 2026-12-31: `?material=gallium&warp=86400&speed=6` kept 29 ms a picture. OPEN: a test in a browser |
+| The melting heat of a material is typed wrongly and the scene looks as good as before | Melting must take at least 1.2 times the heat per degree that warming takes. Cheese failed this until version 2: 1500 against 3300 J/(kg K) | `tests/melting_band.test.ts`. OPEN: name a source beside each number, and test the number against it |
+| The page promises what the simulation does not show | Each experiment is run and held to its sentence | `tests/experiments.test.ts` |

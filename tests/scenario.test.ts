@@ -185,6 +185,11 @@ describe('scenarioToSimConfig', () => {
     expect(cfg.Tambient).toBe(20)
   })
 
+  it('moves the melt more often on smaller cells, and as before on 1 cm ones', () => {
+    expect(scenarioToSimConfig(minimal, DIMS).flowPeriod).toBe(2)
+    expect(scenarioToSimConfig(minimal, { ...DIMS, dx: 0.001 }).flowPeriod).toBeCloseTo(0.1, 12)
+  })
+
   it('builds heater columns from centre and span, at least one wide', () => {
     const cfg = scenarioToSimConfig(minimal, DIMS)
     // 40% span centred at 50% over 120 columns -> [36, 84)

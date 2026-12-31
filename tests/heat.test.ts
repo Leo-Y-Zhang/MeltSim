@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MATERIALS, type Material } from '../src/core/materials.ts'
+import { MATERIALS, withOverrides, type Material } from '../src/core/materials.ts'
 import { enthalpyFromTemperature, temperatureFromEnthalpy } from '../src/core/enthalpy.ts'
 import {
   MASS_EPS,
@@ -97,11 +97,12 @@ describe('diffuse', () => {
 
   it('evens out a nearly uniform block of every material inside its melting band', () => {
     // Inside the band a cell warms by one degree for every L / (Tl - Ts) of
-    // enthalpy. For cheese that is 1500 J/(kg K), less than either specific
-    // heat, so a step sized by those two alone is too long there: differences
+    // enthalpy. With 30 kJ/kg, the value cheese had before version 2, that is
+    // 1500 J/(kg K), less than either specific heat, so a step sized by those two alone is too long there: differences
     // of 0.1 degC grew into a permanent 29..78 degC checkerboard, heat running
     // from cold to hot while the total stayed exact.
-    for (const m of Object.values(MATERIALS)) {
+    const steep = withOverrides(MATERIALS['cheese']!, { latentHeat: 30_000 })
+    for (const m of [...Object.values(MATERIALS), steep]) {
       const mid = (m.Tsolidus + m.Tliquidus) / 2
       const spread = 0.05 * (m.Tliquidus - m.Tsolidus)
       const g = createGrid(12, 12, [m])

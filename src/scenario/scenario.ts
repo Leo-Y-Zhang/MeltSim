@@ -76,7 +76,7 @@ const RANGE = {
   speedExp: [0, 6],
   warp: [0, 86_400],
   T: [-100, 350],
-  massRate: [0, 1],
+  massRate: [0, 20],
   Twall: [-100, 350],
 } as const
 
@@ -376,6 +376,9 @@ export function scenarioToSimConfig(
       on,
     },
     flowRate: 0.25,
+    // A cell of 1 mm fills a hundred times faster than one of 1 cm, so the melt
+    // must move more often: every 0.1 s there, every 2 s with 1 cm cells.
+    flowPeriod: dims.dx < 0.005 ? 100 * dims.dx : 2,
     preset: s.preset,
   }
 
