@@ -374,15 +374,23 @@ export class Sim {
       const kg = mass[i]! * mat.rho * dx * dx
       const heated = energy[i]! / mass[i]! + q / kg
       const g = (hAmbient * this.open[i]! * dx * dt) / kg
-      const aired = exchangeWithAir(mat, heated, g, Tambient)
       const most = mat.Tboil === undefined
         ? enthalpyFromTemperature(mat, T_MAX)
         : boilEnthalpy(mat) + mat.latentVapor!
-      const refused = Math.min(q, Math.max(0, aired - most) * kg)
-      energy[i] = (aired - refused / kg) * mass[i]!
+      let aired = exchangeWithAir(mat, heated, g, Tambient)
+      let refused = 0
+      if (q > 0 && aired > most) {
+        // The cell stops at its limit, so the air takes what it takes there, and
+        // the heater gives only what fills the cell up and covers that.
+        const lost = g * (temperatureFromEnthalpy(mat, Math.min(most, boilEnthalpy(mat))) - Tambient)
+        refused = Math.min(q, (heated - most - lost) * kg)
+        aired = exchangeWithAir(mat, heated - refused / kg, g, Tambient)
+      }
+      const taken = heated - refused / kg
+      energy[i] = aired * mass[i]!
       this.heaterJoules += q - refused
       this.refusedJoules += refused
-      this.ambientJoules += (aired - heated) * kg
+      this.ambientJoules += (aired - taken) * kg
     }
   }
 

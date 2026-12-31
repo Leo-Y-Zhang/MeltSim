@@ -189,6 +189,49 @@ describe('the heater delivers what it is set to, on the experiments of the page'
     expect((totalJoules(sim.grid, DX) - e0) / sim.heaterJoules).toBeCloseTo(1, 9)
   })
 
+  it('at the 350 degree cap the air takes no more than Newton says at 350', () => {
+    // A level layer that floats alone, under a grill far too strong for it, so
+    // h x surface x (350 - air) is the most the air can take. The exchange
+    // used to be taken before the cap, at a temperature no cell ever had.
+    const seconds = 5
+    for (const id of ['wax', 'butter', 'solder']) {
+      for (const fill of [1, 0.05, 0.01]) {
+        const sim = new Sim(config({
+          material: MATERIALS[id]!, hAmbient: 12, initialT: 349.999,
+          heater: { x0: 0, x1: 24, side: 'top', power: 60_000, on: true },
+        }))
+        const { mass, energy } = sim.grid
+        const row = Math.floor(mass.lastIndexOf(1) / 24)
+        for (let i = 0; i < mass.length; i++) {
+          const keep = Math.floor(i / 24) === row ? fill : 0
+          mass[i] = mass[i]! * keep
+          energy[i] = energy[i]! * keep
+        }
+        const e0 = totalJoules(sim.grid, DX)
+        sim.step(seconds)
+        const at = `${id}, fill ${fill}`
+        const most = 12 * (2 * 24 + 2 * fill) * DX * seconds * (350 - 20)
+        const set = 60_000 * 24 * DX * seconds
+        expect(-sim.ambientJoules / most, at).toBeLessThan(1 + 1e-9)
+        expect(-sim.ambientJoules / most, at).toBeGreaterThan(0.99)
+        expect(sim.refusedJoules / set, at).toBeGreaterThan(0.5)
+        expect((sim.heaterJoules + sim.refusedJoules) / set, at).toBeCloseTo(1, 9)
+        const found = totalJoules(sim.grid, DX) - e0
+        expect((sim.heaterJoules + sim.ambientJoules - found) / set, at).toBeCloseTo(0, 9)
+      }
+    }
+  })
+
+  it('a cell already past the cap gets nothing from the heater and still cools', () => {
+    const sim = new Sim(config({
+      hAmbient: 12, initialT: 380, heater: { x0: 0, x1: 24, side: 'top', power: 1000, on: true },
+    }))
+    sim.step(0.01)
+    expect(sim.heaterJoules).toBe(0)
+    expect(sim.refusedJoules / (1000 * 24 * DX * 0.01)).toBeCloseTo(1, 9)
+    expect(sim.ambientJoules).toBeLessThan(0)
+  })
+
   it('the air takes what Newton says from the whole surface, melt or not', () => {
     // h x open surface x (air - T), counted here before every step. A film too
     // thin for a cell of its own used to shield the surface under it: 0.24.

@@ -5,7 +5,7 @@
  * controls onto a Sim and paints what those modules return.
  */
 import { axisTop, cellStates, heatingCurve, type CellState } from '../charts/curve.ts'
-import { TimeSeries, energyFlows, missedHeat, seriesToPolyline } from '../charts/charts.ts'
+import { TimeSeries, energyFlows, missedHeat, seriesToPolyline, twoSums } from '../charts/charts.ts'
 import { liquidFraction, temperatureFromEnthalpy } from '../core/enthalpy.ts'
 import { MASS_EPS, cellMaterial, specificEnthalpy, totalJoules } from '../core/grid.ts'
 import { stableDt } from '../core/heat.ts'
@@ -276,14 +276,9 @@ function updateLedger(): void {
   $('ledger-sum').textContent = kJ(booked)
   $('ledger-is').textContent = kJ(found)
   const turnover = flows.reduce((a, f) => a + f.joules, 0)
-  const off = turnover > 0 ? Math.abs(booked - found) / turnover : 0
+  const least = 5 / DEPTH // half of the 0.01 kJ that the page shows
   $('ledger-check').textContent =
-    `Heat gained since the start, for a piece 10 cm deep. The two sums ${gap(off)}. ${missedHeat(sim, 5 / DEPTH, kJ)}`
-}
-/** How far the two sums are apart, as a share of all the heat that moved. */
-function gap(off: number): string {
-  if (off < 1e-9) return 'agree to within one part in a billion'
-  return `differ by ${(off * 100).toPrecision(2)}%`
+    `Heat gained since the start, for a piece 10 cm deep. The two sums ${twoSums(booked, found, turnover, least)}. ${missedHeat(sim, least, kJ)}`
 }
 
 function updateMeltChart(st: SimStats): void {

@@ -4,6 +4,7 @@ import {
   energyFlows,
   missedHeat,
   seriesToPolyline,
+  twoSums,
   type Ledger,
   type Point,
 } from '../src/charts/charts.ts'
@@ -242,6 +243,17 @@ describe('energyFlows', () => {
   it('skips only the zero channels, keeping the rest in order', () => {
     const flows = energyFlows({ ...zero, heaterJoules: 100, ventedJoules: 10 })
     expect(flows.map((f) => f.label)).toEqual(['Heater', 'Vented'])
+  })
+})
+
+describe('twoSums', () => {
+  it('agrees for a bench at rest, where only rounding has moved', () => {
+    expect(twoSums(3e-11, -2e-11, 5e-11, 50)).toMatch(/^agree/)
+    expect(twoSums(0, 0, 0, 50)).toMatch(/^agree/)
+  })
+  it('names a gap that is there, as a share of the heat that moved', () => {
+    expect(twoSums(1000, 990, 1000, 50)).toBe('differ by 1.0%')
+    expect(twoSums(1, 0, 1, 50)).toBe('differ by 2.0%')
   })
 })
 

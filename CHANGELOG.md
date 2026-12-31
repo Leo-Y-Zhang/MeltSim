@@ -35,6 +35,8 @@ as a dot on it. All files in `docs/media/` are new.
   the whole surface, and the page names what went to bare plate or was refused
   at 350 °C. The numbers of all scenes change with it. The grill is set to
   7 kW/m² (it was 12), a value from published work on infrared cooking.
+- **Cells at the 350 °C limit**: the air takes what it takes at 350 °C. It was
+  worked out at the temperature the cell would have had without the limit.
 - **Links**: `scene=mould` alone pours the chosen material again. Pause holds a
   link that winds forward. A link no longer moves by itself for a visitor who
   asked for less motion. The three "Bend the material" sliders are part of the
