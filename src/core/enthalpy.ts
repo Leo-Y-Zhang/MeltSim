@@ -48,3 +48,22 @@ export function boilEnthalpy(m: Material): number {
   if (m.Tboil === undefined || m.latentVapor === undefined) return Infinity
   return m.latentHeat + m.cLiquid * (m.Tboil - m.Tliquidus)
 }
+
+/**
+ * Specific enthalpy after a cell holding `h` has exchanged heat with air of
+ * temperature `Tair`, where `g` (J/(kg K)) is coefficient x area x time over
+ * the mass. Taken at the temperature the cell ends with (backward Euler), so a
+ * film however thin settles where heat in equals heat out and never overshoots:
+ * it solves h' + g (T(h') - Tair) = h on each branch of the heating curve.
+ */
+export function exchangeWithAir(m: Material, h: number, g: number, Tair: number): number {
+  if (g <= 0) return h
+  const atSolidus = g * (m.Tsolidus - Tair)
+  const atLiquidus = m.latentHeat + g * (m.Tliquidus - Tair)
+  let after: number
+  if (h <= atSolidus) after = (m.cSolid * (h - atSolidus)) / (m.cSolid + g)
+  else if (h >= atLiquidus) after = m.latentHeat + (m.cLiquid * (h - atLiquidus)) / (m.cLiquid + g)
+  else after = (h - atSolidus) / (1 + (g * (m.Tliquidus - m.Tsolidus)) / m.latentHeat)
+  // Past the boiling point heat makes steam and the temperature stands still.
+  return after > boilEnthalpy(m) ? h - g * (m.Tboil! - Tair) : after
+}

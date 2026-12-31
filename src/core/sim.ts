@@ -1,7 +1,7 @@
 /**
  * The simulation orchestrator: couples conduction (heat.ts), phase change
  * (enthalpy.ts) and gravity slumping (flow.ts) on one grid, adds a movable
- * surface heater and ambient convective exchange, and exposes stats.
+ * heater and the exchange with the air on the surface, and exposes stats.
  *
  * Time model: `step(simDt)` advances the *simulated* clock by simDt seconds,
  * internally sub-stepping conduction at the stable explicit timestep. The
@@ -14,7 +14,13 @@
  * read each cell's own material from the grid.
  */
 import { MATERIALS, type Material } from './materials.ts'
-import { enthalpyFromTemperature, liquidFraction, temperatureFromEnthalpy } from './enthalpy.ts'
+import {
+  boilEnthalpy,
+  enthalpyFromTemperature,
+  exchangeWithAir,
+  liquidFraction,
+  temperatureFromEnthalpy,
+} from './enthalpy.ts'
 import {
   MASS_EPS,
   cellMaterial,
@@ -137,9 +143,20 @@ export class Sim {
   ventedJoules = 0
   pouredJoules = 0
   wallJoules = 0
+  /**
+   * What the heater was set to give and nothing took, so it never crossed the
+   * boundary: over columns without material, and at the T_MAX cap. Together with
+   * heaterJoules it is flux x heated length x time.
+   */
+  bareJoules = 0
+  refusedJoules = 0
   /** Flow steps that the simulated time has called for since the last reset. */
   private flowSteps = 0
   private readonly scratch: Float64Array
+  /** Heater heat per cell in one sub-step, joules per metre of depth. */
+  private readonly heat: Float64Array
+  /** Surface open to the air per cell, in cell widths. */
+  private readonly open: Float64Array
   /** 1 for cells clamped to the mould wall temperature each step. */
   private readonly wallMask: Uint8Array
 
@@ -155,6 +172,8 @@ export class Sim {
     if (cfg.source && !mats.includes(cfg.source.material)) mats.push(cfg.source.material)
     this.grid = createGrid(cfg.width, cfg.height, mats)
     this.scratch = new Float64Array(cfg.width * cfg.height)
+    this.heat = new Float64Array(cfg.width * cfg.height)
+    this.open = new Float64Array(cfg.width * cfg.height)
     this.wallMask = new Uint8Array(cfg.width * cfg.height)
     this.reset()
   }
@@ -173,6 +192,8 @@ export class Sim {
     this.ventedJoules = 0
     this.pouredJoules = 0
     this.wallJoules = 0
+    this.bareJoules = 0
+    this.refusedJoules = 0
     const h0 = enthalpyFromTemperature(material, initialT)
     const put = (x: number, y: number, mi = 0, h = h0): void => {
       const i = y * width + x
@@ -256,8 +277,7 @@ export class Sim {
     const nSub = Math.max(1, Math.ceil(simDt / dtStable))
     const dtSub = simDt / nSub
     for (let s = 0; s < nSub; s++) {
-      this.applyHeater(dtSub)
-      this.applyAmbient(dtSub)
+      this.applySurface(dtSub)
       diffuse(this.grid, dx, dtSub, this.scratch)
       this.applyBoiling(dx)
       this.applyMouldWalls(dx)
@@ -272,53 +292,97 @@ export class Sim {
     this.flowSteps = due
   }
 
-  /** Inject heater flux into the first material cell of each heated column. */
-  private applyHeater(dt: number): void {
+  /**
+   * Share `amount` over the cells met from `i` on, `n` of them, `step` apart. A
+   * cell filled to m takes the share m of what reaches it and the cell behind it
+   * gets the rest, down to the first full cell; where all of them together are
+   * thinner than one full cell, the shares are scaled up to the whole amount.
+   * So the surface of a column gives and takes heat over its full width, however
+   * thin the melt on it is. (Conduction scales a face by the fill, so heat left
+   * in a thin surface cell alone could not get away.) False: nothing was met.
+   */
+  private share(to: Float64Array, amount: number, i: number, step: number, n: number): boolean {
+    const { mass } = this.grid
+    let met = 0
+    for (let s = 0, j = i, past = 1; s < n && past > 1e-12; s++, j += step) {
+      if (mass[j]! <= MASS_EPS) continue
+      met += past * Math.min(1, mass[j]!)
+      past *= 1 - Math.min(1, mass[j]!)
+    }
+    if (met === 0) return false
+    const all = amount / met
+    for (let s = 0, j = i, past = 1; s < n && past > 1e-12; s++, j += step) {
+      if (mass[j]! <= MASS_EPS) continue
+      to[j]! += all * past * Math.min(1, mass[j]!)
+      past *= 1 - Math.min(1, mass[j]!)
+    }
+    return true
+  }
+
+  /** Heater flux on every heated column, joules per metre of depth, into `heat`. */
+  private aimHeater(dt: number): void {
     const { heater, dx, width, height } = this.cfg
     if (!heater.on) return
-    const fromTop = heater.side === 'top'
+    const joules = heater.power * dt * dx
+    const top = heater.side === 'top'
     for (let x = Math.max(0, heater.x0); x < Math.min(width, heater.x1); x++) {
-      for (let s = 0; s < height; s++) {
-        const y = fromTop ? s : height - 1 - s
+      const met = top
+        ? this.share(this.heat, joules, x, width, height)
+        : this.share(this.heat, joules, (height - 1) * width + x, -width, height)
+      if (!met) this.bareJoules += joules
+    }
+  }
+
+  /** Surface of every cell that is open to the air, in cell widths, into `open`. */
+  private findOpenFaces(): void {
+    const { width, height } = this.cfg
+    const { mass } = this.grid
+    for (let x = 0; x < width; x++) {
+      for (let y = 0, top = 0; y <= height; y++) {
         const i = y * width + x
-        const m = this.grid.mass[i]!
-        if (m <= MASS_EPS) continue
-        const mat = cellMaterial(this.grid, i)
-        const hMax = enthalpyFromTemperature(mat, T_MAX)
-        const dE = (heater.power * dt) / (mat.rho * dx)
-        const cap = hMax * m - this.grid.energy[i]!
-        if (cap > 0) {
-          const added = Math.min(dE * m, cap)
-          this.grid.energy[i]! += added
-          this.heaterJoules += added * mat.rho * dx * dx
+        if (y < height && mass[i]! > MASS_EPS) {
+          // Sideways a cell stands out past its neighbour by the difference in fill.
+          this.open[i]! += Math.max(0, mass[i]! - (x > 0 ? mass[i - 1]! : 0))
+          this.open[i]! += Math.max(0, mass[i]! - (x < width - 1 ? mass[i + 1]! : 0))
+          continue
         }
-        break
+        if (y > top) {
+          this.share(this.open, 1, top * width + x, width, y - top)
+          this.share(this.open, 1, i - width, -width, y - top)
+        }
+        top = y + 1
       }
     }
   }
 
-  /** Convective exchange with ambient on every exposed cell face. */
-  private applyAmbient(dt: number): void {
-    const { dx, Tambient, hAmbient, width, height } = this.cfg
-    if (hAmbient <= 0) return
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const i = y * width + x
-        const m = this.grid.mass[i]!
-        if (m <= MASS_EPS) continue
-        let faces = 0
-        if (x === 0 || this.grid.mass[i - 1]! <= MASS_EPS) faces++
-        if (x === width - 1 || this.grid.mass[i + 1]! <= MASS_EPS) faces++
-        if (y === 0 || this.grid.mass[i - width]! <= MASS_EPS) faces++
-        if (y === height - 1 || this.grid.mass[i + width]! <= MASS_EPS) faces++
-        if (faces === 0) continue
-        const mat = cellMaterial(this.grid, i)
-        const coeff = (hAmbient * dt) / (mat.rho * dx)
-        const T = temperatureFromEnthalpy(mat, specificEnthalpy(this.grid, i))
-        const added = coeff * (Tambient - T) * faces * m
-        this.grid.energy[i]! += added
-        this.ambientJoules += added * mat.rho * dx * dx
-      }
+  /**
+   * Heat through the surface: heater in, air in or out, solved together for each
+   * cell. No cell is heated past T_MAX, or past the point where the last of it
+   * boils away; what it cannot take is booked in refusedJoules.
+   */
+  private applySurface(dt: number): void {
+    const { dx, Tambient, hAmbient } = this.cfg
+    const { mass, energy } = this.grid
+    this.heat.fill(0)
+    this.open.fill(0)
+    this.aimHeater(dt)
+    if (hAmbient > 0) this.findOpenFaces()
+    for (let i = 0; i < mass.length; i++) {
+      const q = this.heat[i]!
+      if (q === 0 && this.open[i] === 0) continue
+      const mat = cellMaterial(this.grid, i)
+      const kg = mass[i]! * mat.rho * dx * dx
+      const heated = energy[i]! / mass[i]! + q / kg
+      const g = (hAmbient * this.open[i]! * dx * dt) / kg
+      const aired = exchangeWithAir(mat, heated, g, Tambient)
+      const most = mat.Tboil === undefined
+        ? enthalpyFromTemperature(mat, T_MAX)
+        : boilEnthalpy(mat) + mat.latentVapor!
+      const refused = Math.min(q, Math.max(0, aired - most) * kg)
+      energy[i] = (aired - refused / kg) * mass[i]!
+      this.heaterJoules += q - refused
+      this.refusedJoules += refused
+      this.ambientJoules += (aired - heated) * kg
     }
   }
 

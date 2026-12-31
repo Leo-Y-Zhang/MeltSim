@@ -15,6 +15,13 @@ export interface Experiment {
   scenario: Scenario
 }
 
+/** The line under a scene of the visitor's own. It names only what is on the page. */
+export function ownWatch(s: Scenario): string {
+  if (s.preset === 'mould') return 'Your own experiment: melt poured into a mould, setting from the walls inwards.'
+  if (s.heaterSide === 'off') return 'Your own experiment, with the air of the room alone.'
+  return 'Your own experiment. Drag the red heater, or the bench itself, to aim the heat.'
+}
+
 const speed = (times: number): number => Math.log10(times)
 
 export const EXPERIMENTS: readonly Experiment[] = [
@@ -32,9 +39,12 @@ export const EXPERIMENTS: readonly Experiment[] = [
     id: 'toast',
     title: 'Cheese on toast',
     watch:
-      'The grill heats only the top millimetre. The rest waits for heat to creep down through the cheese, and the toast never melts at all.',
+      'The grill heats only the surface. The rest waits for heat to creep down through the cheese, and the toast never melts at all.',
+    // 7 kW/m2 lies inside the 3.7 to 8.5 kW/m2 at which infrared cooking of
+    // meat is studied: Kor and Icier, Infrared Physics & Technology 79 (2016)
+    // 242-251, doi:10.1016/j.infrared.2016.11.002.
     scenario: {
-      materialId: 'cheese', preset: 'toast', heaterSide: 'top', powerKw: 12,
+      materialId: 'cheese', preset: 'toast', heaterSide: 'top', powerKw: 7,
       ambient: 22, spanPct: 60, centerPct: 50, speedExp: speed(60),
     },
   },
@@ -42,10 +52,10 @@ export const EXPERIMENTS: readonly Experiment[] = [
     id: 'gallium',
     title: 'Gallium on a warm plate',
     watch:
-      'A metal that melts at 30 °C, in your hand. It passes heat on so fast that the far side is at the melting point before a fifth of the block has melted.',
+      'A metal that melts at 30 °C, in your hand. It passes heat on so fast that the far side is within a degree of melting before a fifth of the block has melted.',
     scenario: {
       materialId: 'gallium', preset: 'block', heaterSide: 'bottom', powerKw: 30,
-      ambient: 22, spanPct: 60, centerPct: 50, speedExp: speed(20),
+      ambient: 22, spanPct: 50, centerPct: 50, speedExp: speed(20),
     },
   },
   {

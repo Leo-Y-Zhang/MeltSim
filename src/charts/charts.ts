@@ -202,3 +202,19 @@ function pushSigned(out: EnergyFlow[], label: string, joules: number): void {
   if (joules === 0) return
   out.push({ label, joules: Math.abs(joules), kind: joules > 0 ? 'in' : 'out' })
 }
+
+/**
+ * What the heater was set to give and no cell took, in words, or nothing at all
+ * below `least` joules. It never entered the bench, so it stands beside the
+ * account and not in it.
+ */
+export function missedHeat(
+  l: { bareJoules: number; refusedJoules: number },
+  least: number,
+  words: (joules: number) => string,
+): string {
+  const parts: string[] = []
+  if (l.bareJoules > least) parts.push(`${words(l.bareJoules)} where no material lies`)
+  if (l.refusedJoules > least) parts.push(`${words(l.refusedJoules)} that cells at their limit of 350 °C, or boiled dry, did not take`)
+  return parts.length ? `The heater also gave ${parts.join(' and ')}.` : ''
+}

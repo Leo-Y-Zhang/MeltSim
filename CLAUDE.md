@@ -15,7 +15,7 @@ ledger. Explicitly framed as an *educational* model, not a CFD solver.
 - `src/render/` — section drawing and field colours; `src/charts/` — heating curve, charts;
   `src/gif/`, `src/png/` — dependency-free encoders (used by both the app and
   the README's own animations); `src/scenario/`, `src/ui/`.
-- `tests/` — flat, one file per concern (23 files, 256 tests), e.g.
+- `tests/` — flat, one file per concern, e.g.
   `stefan.test.ts` / `stefan_two_phase.test.ts` (analytic Stefan-problem
   benchmarks), `energy_budget.test.ts` (energy change vs independently
   integrated boundary fluxes), `enthalpy.test.ts`, `boiling.test.ts`, `multimaterial.test.ts`.
@@ -39,7 +39,7 @@ npm run typecheck   # tsc --noEmit
 ## Test
 
 ```
-npm test            # vitest run — 23 files, 256 tests, ~7s
+npm test            # vitest run, the whole suite
 ```
 Fastest useful subset — one focused, fast file:
 ```
@@ -48,9 +48,9 @@ npx vitest run tests/stefan.test.ts
 
 ## Verification gate (source of truth)
 
-The full `npm test` run (256 tests) is the gate and is cheap enough (~7s)
-to run in full rather than sampling — there's little reason to use a subset
-except for a quick sanity check while iterating. Within it,
+The full `npm test` run is the gate and takes well under a minute, so there is
+little reason to use a subset except for a quick sanity check while iterating.
+Within it,
 `tests/stefan.test.ts` / `tests/stefan_two_phase.test.ts` are the
 physics-accuracy anchor: they assert the simulated melt/freeze front,
 measured from the Dirichlet wall node (cell 0's centre), against the
@@ -63,8 +63,8 @@ non-physical flow/viscosity automaton.
 
 - None specific to this repo — `npm ci` and `npm test` both ran clean, no
   network access needed beyond install, no browser/Playwright dependency.
-- `npm audit` reports no vulnerabilities (the earlier devDependency advisories
-  were cleared by dependency bumps).
+- What `npm audit` reports can only concern development tools: the page has no
+  runtime dependencies. A fixed version is taken once it is a week old.
 
 ## CI / conventions
 

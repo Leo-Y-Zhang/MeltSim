@@ -28,6 +28,17 @@ as a dot on it. All files in `docs/media/` are new.
 - **Cheese**: 30 kJ/kg for a band 20 °C wide was less than plain warming takes,
   so cheese got hotter faster while melting than before it. It is 90 kJ/kg now,
   and `tests/melting_band.test.ts` holds every material to it.
+- **Heater and air**: both reached only the filled part of the surface cell, and
+  the rest was lost without a trace. With cells of 1 mm most surface cells are
+  part full while cheese melts, and 43 % of the grill's heat would arrive in
+  twenty minutes. Now every heated column gets flux x width x time, the air acts on
+  the whole surface, and the page names what went to bare plate or was refused
+  at 350 °C. The numbers of all scenes change with it. The grill is set to
+  7 kW/m² (it was 12), a value from published work on infrared cooking.
+- **Links**: `scene=mould` alone pours the chosen material again. Pause holds a
+  link that winds forward. A link no longer moves by itself for a visitor who
+  asked for less motion. The three "Bend the material" sliders are part of the
+  link and of the file.
 - Two tests on part-filled cells could not fail; they now compare exact colours.
 
 ### Earlier in this version (25 December)
@@ -52,8 +63,7 @@ as a dot on it. All files in `docs/media/` are new.
 - **Isotherms**: where the two hot corners of a block are top right and bottom
   left, the contour is now drawn around the right pair of corners. The overlay
   also sat half a cell up and to the left of the image.
-- **Scenarios**: loading one resets the tuned constants, which a scenario does
-  not carry.
+- **Scenarios**: loading one resets the tuned constants to those it carries.
 
 ## 1.0.2 — 2026-10-23
 

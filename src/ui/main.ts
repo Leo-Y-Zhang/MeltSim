@@ -5,23 +5,26 @@
  * controls onto a Sim and paints what those modules return.
  */
 import { axisTop, cellStates, heatingCurve, type CellState } from '../charts/curve.ts'
-import { TimeSeries, energyFlows, seriesToPolyline } from '../charts/charts.ts'
+import { TimeSeries, energyFlows, missedHeat, seriesToPolyline } from '../charts/charts.ts'
 import { liquidFraction, temperatureFromEnthalpy } from '../core/enthalpy.ts'
 import { MASS_EPS, cellMaterial, specificEnthalpy, totalJoules } from '../core/grid.ts'
 import { stableDt } from '../core/heat.ts'
-import { MATERIALS, selectableMaterials, withOverrides, type Material } from '../core/materials.ts'
+import { MATERIALS, selectableMaterials, type Material } from '../core/materials.ts'
 import { Sim, type ScenePreset, type SimStats } from '../core/sim.ts'
 import { renderSection, type RGB } from '../render/section.ts'
 import { TEMP_RAMP, type ViewMode } from '../render/views.ts'
-import { BENCH, EXPERIMENTS } from '../scenario/experiments.ts'
+import { BENCH, EXPERIMENTS, ownWatch } from '../scenario/experiments.ts'
 import {
+  defaultPour,
   scenarioFromJSON,
   scenarioFromQuery,
   scenarioToJSON,
   scenarioToQuery,
   scenarioToSimConfig,
+  withPour,
   type Scenario,
 } from '../scenario/scenario.ts'
+import { Transport } from './transport.ts'
 
 /** Pixels drawn per cell. */
 const SCALE = 8
@@ -29,7 +32,6 @@ const SCALE = 8
 const BUDGET_MS = 11
 /** The ledger is written for a piece this deep, metres. */
 const DEPTH = 0.1
-const DEFAULT_POUR = { T: 300, massRate: 3, x0Pct: 12, x1Pct: 88 }
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id)
@@ -46,14 +48,14 @@ const curveCtx = curve.getContext('2d')!
 // ---------- state ----------
 
 let scenario: Scenario = structuredClone(EXPERIMENTS[0]!.scenario)
-const bend = { k: 1, latent: 1, visc: 1 }
+/** The factors of the scenario, made on first use; all 1 means unbent. */
+const bend = (): NonNullable<Scenario['bend']> => (scenario.bend ??= { k: 1, latent: 1, visc: 1 })
 let view: ViewMode = 'material'
-let running = !matchMedia('(prefers-reduced-motion: reduce)').matches
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+let transport = new Transport(undefined, lessMotion)
 let sim = new Sim(scenarioToSimConfig(scenario, BENCH))
 let joulesAtStart = 0
 let hottestSeen = -Infinity
-/** Simulated seconds still to be wound forward (from a link's `warp`). */
-let toWind = 0
 let probe: { x: number; y: number } | undefined
 const meltSeries = new TimeSeries(400)
 let nextSample = 0
@@ -66,16 +68,6 @@ const experiment = (): (typeof EXPERIMENTS)[number] | undefined => {
 
 function rebuild(): void {
   const cfg = scenarioToSimConfig(scenario, BENCH)
-  const m = cfg.material
-  if (bend.k !== 1 || bend.latent !== 1 || bend.visc !== 1) {
-    cfg.material = withOverrides(m, {
-      k: m.k * bend.k,
-      latentHeat: m.latentHeat * bend.latent,
-      mu0: m.mu0 * bend.visc,
-      muMin: m.muMin * bend.visc,
-    })
-    if (cfg.source) cfg.source.material = cfg.material
-  }
   if (casting()) {
     cfg.heater.on = false
     cfg.initialT = scenario.ambient
@@ -83,7 +75,7 @@ function rebuild(): void {
   sim = new Sim(cfg)
   joulesAtStart = totalJoules(sim.grid, BENCH.dx)
   hottestSeen = -Infinity
-  toWind = 0
+  transport.toWind = 0
   nextSample = 0
   meltSeries.clear()
 }
@@ -286,7 +278,7 @@ function updateLedger(): void {
   const turnover = flows.reduce((a, f) => a + f.joules, 0)
   const off = turnover > 0 ? Math.abs(booked - found) / turnover : 0
   $('ledger-check').textContent =
-    `Heat gained since the start, for a piece 10 cm deep. The two sums ${gap(off)}.`
+    `Heat gained since the start, for a piece 10 cm deep. The two sums ${gap(off)}. ${missedHeat(sim, 5 / DEPTH, kJ)}`
 }
 /** How far the two sums are apart, as a share of all the heat that moved. */
 function gap(off: number): string {
@@ -333,8 +325,10 @@ function frame(now: number): void {
   const real = Math.min(0.05, Math.max(0, (now - last) / 1000))
   last = now
   const asked = 10 ** scenario.speedExp
-  if (toWind > 0) toWind = Math.max(0, toWind - advance(toWind))
-  else if (running && real > 0) {
+  if (transport.winding) {
+    transport.wound(advance(transport.toWind))
+    if (!transport.winding) setRunning(transport.running)
+  } else if (transport.running && real > 0) {
     const got = advance(asked * real) / real
     shownSpeed = shownSpeed === 0 ? got : shownSpeed * 0.95 + got * 0.05
   }
@@ -348,9 +342,9 @@ function frame(now: number): void {
     updateReadouts(st, states)
     updateLedger()
     updateMeltChart(st)
-    const slow = running && shownSpeed > 0 && shownSpeed < asked * 0.85
-    $('out-speed').textContent = toWind > 0
-      ? 'winding forward'
+    const slow = transport.running && shownSpeed > 0 && shownSpeed < asked * 0.85
+    $('out-speed').textContent = transport.toWind > 0
+      ? transport.running ? 'winding forward' : `${clock(transport.toWind)} still to wind`
       : slow
         ? `${Math.round(shownSpeed)}×, all this device can do`
         : `${Math.round(asked)}×`
@@ -392,7 +386,6 @@ function fillSeg(id: string, items: readonly { id: string; label: string }[]): v
 
 function choose(next: Scenario): void {
   scenario = structuredClone(next)
-  Object.assign(bend, { k: 1, latent: 1, visc: 1 })
   rebuild()
   refreshAll()
 }
@@ -405,23 +398,17 @@ wireSeg('seg-experiment', () => experiment()?.id ?? '', (id) => {
 fillSeg('seg-material', selectableMaterials())
 wireSeg('seg-material', () => scenario.materialId, (id) => {
   scenario.materialId = id
-  if (scenario.source) {
-    // Hot enough to be liquid, whatever is poured.
-    scenario.source.materialId = id
-    scenario.source.T = Math.min(340, Math.ceil(MATERIALS[id]!.Tliquidus / 5) * 5 + 60)
-  }
+  // Hot enough to be liquid, whatever is poured.
+  if (scenario.source) scenario.source = defaultPour(id)
   rebuild()
 })
 wireSeg('seg-scene', () => scenario.preset, (v) => {
   scenario.preset = v as ScenePreset
-  if (casting()) {
-    scenario.source ??= { ...DEFAULT_POUR, materialId: scenario.materialId }
-    scenario.source.T = Math.min(340, Math.ceil(MATERIALS[scenario.materialId]!.Tliquidus / 5) * 5 + 60)
-    scenario.mould ??= { Twall: 20 }
-  } else {
+  if (!casting()) {
     delete scenario.source
     delete scenario.mould
   }
+  scenario = withPour(scenario)
   rebuild()
 })
 wireSeg('seg-view', () => view, (v) => (view = v as ViewMode))
@@ -458,11 +445,11 @@ wireSlider('speed', () => scenario.speedExp, (v) => { scenario.speedExp = v; sho
 wireSlider('power', () => scenario.powerKw, (v) => (scenario.powerKw = v), (v) => `${v} kW/m²`)
 wireSlider('span', () => scenario.spanPct, (v) => (scenario.spanPct = v), (v) => `${((v * BENCH.width * BENCH.dx)).toFixed(1)} cm`)
 wireSlider('ambient', () => scenario.ambient, (v) => (scenario.ambient = v), degrees)
-wireSlider('pour-temp', () => scenario.source?.T ?? DEFAULT_POUR.T, (v) => { if (scenario.source) scenario.source.T = v }, degrees)
+wireSlider('pour-temp', () => scenario.source?.T ?? 300, (v) => { if (scenario.source) scenario.source.T = v }, degrees)
 wireSlider('mould-temp', () => scenario.mould?.Twall ?? 20, (v) => { if (scenario.mould) scenario.mould.Twall = v }, degrees)
-wireSlider('k', () => bend.k, (v) => (bend.k = v), times, rebuild)
-wireSlider('latent', () => bend.latent, (v) => (bend.latent = v), times, rebuild)
-wireSlider('visc', () => bend.visc, (v) => (bend.visc = v), times, rebuild)
+wireSlider('k', () => scenario.bend?.k ?? 1, (v) => (bend().k = v), times, rebuild)
+wireSlider('latent', () => scenario.bend?.latent ?? 1, (v) => (bend().latent = v), times, rebuild)
+wireSlider('visc', () => scenario.bend?.visc ?? 1, (v) => (bend().visc = v), times, rebuild)
 
 // The heater itself: a slider whose thumb is as wide as the heated part.
 const burners = { top: $<HTMLInputElement>('burner-top'), bottom: $<HTMLInputElement>('burner-bottom') }
@@ -493,16 +480,15 @@ refreshers.push(refreshBurner, () => {
   document.querySelector('.stage')!.classList.toggle('is-pour', casting())
   const name = MATERIALS[scenario.materialId]!.label.toLowerCase()
   $('curve-material').textContent = name === 'ice' ? 'ice and water' : name
-  $('watch').textContent = experiment()?.watch
-    ?? 'Your own experiment. Drag the red heater, or the bench itself, to aim the heat.'
+  $('watch').textContent = experiment()?.watch ?? ownWatch(scenario)
 })
 
 const btnRun = $<HTMLButtonElement>('btn-run')
 function setRunning(run: boolean): void {
-  running = run
+  transport.running = run
   btnRun.textContent = run ? 'Pause' : 'Run'
 }
-btnRun.addEventListener('click', () => setRunning(!running))
+btnRun.addEventListener('click', () => setRunning(!transport.running))
 $('btn-reset').addEventListener('click', rebuild)
 
 window.addEventListener('keydown', (e) => {
@@ -511,7 +497,7 @@ window.addEventListener('keydown', (e) => {
   // Space on a button or a summary already means something.
   if (e.code === 'Space' && !on.closest('button, summary, a')) {
     e.preventDefault()
-    setRunning(!running)
+    setRunning(!transport.running)
   } else if (e.key === 'r' || e.key === 'R') rebuild()
   else if (e.key === 'v' || e.key === 'V') {
     view = view === 'material' ? 'temperature' : 'material'
@@ -604,9 +590,8 @@ fileInput.addEventListener('change', async () => {
 if (location.search) {
   const { warp, autorun, ...rest } = scenarioFromQuery(location.search)
   choose(rest)
-  toWind = warp ?? 0
-  running = autorun === true
+  transport = new Transport({ warp, autorun }, lessMotion)
 } else choose(scenario)
 if (innerWidth <= 900) document.querySelector('details')!.open = false
-setRunning(running)
+setRunning(transport.running)
 requestAnimationFrame(frame)

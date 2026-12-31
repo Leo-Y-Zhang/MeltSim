@@ -20,7 +20,9 @@ cell, so you can watch the dots queue on the flat step.
 The heat side is checked against exact answers: a column that melts from one
 side stays within 1.5 % of Stefan's formula, one that freezes within 2 %, and
 the joules in and out agree with the joules found in the cells to rounding
-error, live on the page. The flow of the melt is a simple rule, not fluid
+error, live on the page. The heater gives the material what it is set to give,
+and the air takes what Newton's law says, also while the melt runs and most
+surface cells are only part full. The flow of the melt is a simple rule, not fluid
 dynamics, and claims nothing about real speed.
 
 ## How to read the picture
@@ -33,7 +35,7 @@ heater: drag it, or focus it and use the arrow keys.
 |---|---|
 | Ice on a hotplate, 0 to 6 min. The water at the plate reaches 100 °C and leaves as steam | ![ice](docs/media/ice.png) |
 | Cheese on toast, 0 to 20 min. The toast never melts | ![toast](docs/media/toast.png) |
-| Gallium, 0 to 7 min. The far side is at 30 °C before a fifth has melted | ![gallium](docs/media/gallium.png) |
+| Gallium, 0 to 7 min. The far side is within a degree of melting before a fifth has melted | ![gallium](docs/media/gallium.png) |
 | Solder poured at 300 °C into cold steel, 6 to 60 s. It sets from the steel inwards | ![solder](docs/media/solder.png) |
 | Butter, 0 to 30 min. The top stays cold while the bottom is hot | ![butter](docs/media/butter.png) |
 
@@ -55,8 +57,10 @@ runs.
 - **Two materials at once**: heat crosses from cheese to toast, or from solder
   to steel, and no joule is lost on the way.
 - **An account of every joule**: heater, air, poured, mould and steam against
-  the heat found in the cells.
-- **Save, load and share** an experiment as a file or a link.
+  the heat found in the cells, and beside it what the heater sent past the
+  material.
+- **Save, load and share** an experiment as a file or a link, bent material
+  included.
 - PNG and animated GIF encoders written for this project, no dependency at run
   time, and no request to any server after the page has loaded.
 
@@ -65,7 +69,7 @@ runs.
 ```bash
 npm install
 npm run dev        # interactive bench at http://localhost:5173
-npm test           # 256 vitest tests
+npm test           # the whole test suite (vitest)
 npm run lint       # ESLint (typescript-eslint)
 npm run typecheck  # strict TypeScript
 npm run export:frames  # regenerate docs/media/*.png + *.gif headlessly (Node >= 23.6)
@@ -79,11 +83,12 @@ URL parameters (e.g. `/?material=cheese&scene=block&side=bottom&warp=600&autorun
 | param | values | effect |
 |---|---|---|
 | `material` | `ice` `chocolate` `cheese` `wax` `gallium` `butter` `solder` | select material (in two-material scenes: the material on top / poured) |
-| `scene` | `block` `slab` `mound` `toast` `mould` | initial shape (`mould` = casting) |
+| `scene` | `block` `slab` `mound` `toast` `mould` | initial shape (`mould` = casting: pours the chosen material) |
 | `side` | `top` `bottom` `off` | heater placement |
 | `power` | `2`–`60` | heater flux, kW/m² |
-| `warp` | seconds | wind the simulation forward first (in pieces, so the page never freezes) |
-| `autorun` | — | start running |
+| `k` `latent` `visc` | `0.25`–`4`, `1`–`4`, `0.1`–`10` | bend the material: factors on conductivity, melting heat, thickness of the melt |
+| `warp` | seconds | wind the simulation forward first (in pieces, so the page never freezes; Pause holds it) |
+| `autorun` | — | start running, unless the visitor's system asks for less motion |
 
 ## The physics (and its simplifications)
 
@@ -102,9 +107,10 @@ the heat the band takes, so for a wide band it includes the warming: cheese has
 90 kJ/kg, about 30 to soften the fat and 59 to warm it by 20 °C. A test holds
 every material to that.
 
-**Scale.** The page uses cells of 1 mm. A grill of 12 kW/m² on cheese means a
-gradient of 34 °C per millimetre; cells of 1 cm, as in version 1, would need
-340 °C across one cell and sit at the heater's limit instead.
+**Scale.** The page uses cells of 1 mm. A grill of 7 kW/m² on cheese means a
+gradient of 20 °C per millimetre; cells of 1 cm, as in version 1, would need
+200 °C across a single cell. The 7 is a real grill's number: infrared cooking of
+meat is studied at 3.7 to 8.5 kW/m² ([Kor and Icier 2016](https://doi.org/10.1016/j.infrared.2016.11.002)).
 
 **Conduction.** Explicit finite-volume FTCS: each face exchanges
 `q = k Δt (T_j − T_i) / (ρ Δx²)`, scaled by face contact (partial cells conduct
@@ -116,10 +122,17 @@ factor. `c` is the smallest heat capacity a cell can have: solid, liquid, or
 conductivity, a mixed-face harmonic mean, or `h_amb Δx` for a face exposed to
 ambient (which governs once the cell Biot number `h_amb Δx / k` exceeds 1).
 
-**Heater & ambient.** The heater injects a flux into the first material cell
-of each heated column (so it follows the surface as material slumps), hard-
-capped at 350 °C. Exposed faces exchange with ambient via a convective
-coefficient.
+**Heater & ambient.** Every heated column gets flux × width × time, wherever its
+surface has moved to. A cell filled to `m` takes the share `m` of what reaches
+it and the cell behind it gets the rest, down to the first full cell; a film
+thinner than one cell takes it all. The surface exchanges heat with the air by
+the same shares, with a convective coefficient of 12 W/(m² K), and both are
+solved together at the temperature the cell ends with, so a thin film settles
+where heat in equals heat out. No cell goes past 350 °C. What a cell at that
+limit refuses, and what the heater sends where no material lies, is booked and
+shown beside the account. Up to 1.0.2 both flows were scaled by the fill of the
+surface cell; on the bench of today that would give the cheese 43 % of the
+grill's heat in twenty minutes.
 
 **Boiling.** The enthalpy method has no upper bound on liquid enthalpy, so a
 second transition caps it. For materials with a boiling point, any specific
@@ -190,7 +203,8 @@ expansion/contraction, so ice ≈ water density here); single conductivity per
 material; the mushy zone of ice is an artificial ±0.5 °C band (pure substances
 melt at a point, which a fixed grid cannot represent); "melting cheese" is
 really fat softening — its latent heat is an *effective* value; no surface
-tension, no browning; boiling is modelled as a pure enthalpy cap with mass
+tension, no browning, no water drying out of the food, so a cheese surface gets
+hotter than it would in a kitchen; the air takes heat by convection only; boiling is modelled as a pure enthalpy cap with mass
 loss, not bubble or nucleation dynamics.
 
 **Validation.** The conduction + phase-change core is benchmarked against
@@ -236,7 +250,7 @@ src/png/        dependency-free PNG encoder (DEFLATE is injected)
 src/gif/        dependency-free animated GIF89a encoder (own LZW + palette)
 src/ui/         page, styles, typeface and the wiring between them
 scripts/        headless exporter of the pictures (node scripts/export-frames.ts)
-tests/          256 vitest tests over everything except src/ui
+tests/          vitest tests over everything except the wiring of the page
 ```
 
 Design rule: everything that computes is pure and tested; the browser layer

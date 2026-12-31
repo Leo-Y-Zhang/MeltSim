@@ -3,7 +3,7 @@ import { cellStates } from '../src/charts/curve.ts'
 import { cellMaterial } from '../src/core/grid.ts'
 import { temperatureFromEnthalpy } from '../src/core/enthalpy.ts'
 import { Sim, type SimStats } from '../src/core/sim.ts'
-import { BENCH, EXPERIMENTS } from '../src/scenario/experiments.ts'
+import { BENCH, EXPERIMENTS, ownWatch } from '../src/scenario/experiments.ts'
 import { scenarioFromQuery, scenarioToQuery, scenarioToSimConfig } from '../src/scenario/scenario.ts'
 
 // The page says in plain words what each experiment shows. Here it has to.
@@ -15,11 +15,12 @@ function runTo(sim: Sim, seconds: number, dt = 0.5): SimStats {
   while (sim.simTime < seconds - 1e-9) sim.step(dt)
   return sim.stats()
 }
-/** Mean temperature of the chosen material in the rows [y0, y1) from the top of the grid. */
+/** Mean temperature of the middle third of the bench, rows [y0, y1) from the top. */
 function rowsMean(sim: Sim, y0: number, y1: number): number {
   const cells = cellStates(sim.grid, sim.cfg.material).filter((c) => {
     const y = Math.floor(c.i / BENCH.width)
-    return y >= y0 && y < y1
+    const x = c.i % BENCH.width
+    return y >= y0 && y < y1 && x >= BENCH.width / 3 && x < (2 * BENCH.width) / 3
   })
   return cells.reduce((a, c) => a + c.T, 0) / cells.length
 }
@@ -30,7 +31,7 @@ describe('the experiments keep the promises printed under them', () => {
     const s = runTo(sim, 180)
     expect(s.meltedFraction).toBeGreaterThan(0.05)
     const bottomRow = BENCH.height - Math.round(BENCH.height * 0.2) - 1
-    expect(rowsMean(sim, bottomRow, bottomRow + 1)).toBeLessThan(40)
+    expect(rowsMean(sim, bottomRow, bottomRow + 1)).toBeLessThan(25)
     expect(s.maxT).toBeGreaterThan(100)
     const done = runTo(sim, 1200)
     expect(done.meltedFraction).toBeGreaterThan(0.4)
@@ -50,7 +51,7 @@ describe('the experiments keep the promises printed under them', () => {
     expect(sim.ventedJoules).toBeGreaterThan(0)
   }, 60_000)
 
-  it('gallium: the far side reaches the melting point before a fifth has melted', () => {
+  it('gallium: the far side is within a degree of melting before a fifth has melted', () => {
     const sim = start('gallium')
     let s = sim.stats()
     while (s.minT < 29 && sim.simTime < 200) s = runTo(sim, sim.simTime + 5)
@@ -85,12 +86,23 @@ describe('the experiments keep the promises printed under them', () => {
     expect(rowsMean(sim, topRow, topRow + 3)).toBeLessThan(30)
   }, 60_000)
 
-  it('no cell is pinned to the 350 degree cap: 1 mm cells resolve the heat flux', () => {
+  it('no cell comes near the 350 degree cap at any moment, not even a thin film', () => {
     for (const e of EXPERIMENTS) {
-      const s = runTo(new Sim(scenarioToSimConfig(e.scenario, BENCH)), 30, 0.25)
-      expect(s.maxT, e.id).toBeLessThan(300)
+      const sim = new Sim(scenarioToSimConfig(e.scenario, BENCH))
+      let hottest = -Infinity
+      while (sim.simTime < 60) hottest = Math.max(hottest, runTo(sim, sim.simTime + 0.25, 0.25).maxT)
+      // Solder is poured at 300.
+      expect(hottest, e.id).toBeLessThanOrEqual(e.id === 'solder' ? 300 : 200)
+      expect(sim.refusedJoules / (sim.heaterJoules + 1), e.id).toBeLessThan(0.01)
     }
   }, 60_000)
+
+  it('names no control that the scene hides', () => {
+    const base = EXPERIMENTS[0]!.scenario
+    expect(ownWatch(base)).toMatch(/drag the red heater/i)
+    expect(ownWatch({ ...base, heaterSide: 'off' })).not.toMatch(/drag/i)
+    expect(ownWatch({ ...base, preset: 'mould' })).not.toMatch(/heater/i)
+  })
 
   it('each one survives the trip through a shared link', () => {
     for (const e of EXPERIMENTS) {
